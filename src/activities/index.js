@@ -14,11 +14,18 @@ import { WATCH } from './watch.js';
 import './watch.css';
 import { CALL, CALL_KEY } from './call.js';
 import './call.css';
+import { initMusic, MUSIC_KEY } from './music.js';
+import './music.css';
 
 export const REGISTRY = { ...GAMES, ...MINIGAMES, ...LIFE, ...TRIPS, ...WATCH, ...CALL };
 
 export function initActivities(ctx) {
   const { bus, store, backend, ui } = ctx;
+
+  // 🎵 Music room: default music for each moment, your own songs, dance together (music.js)
+  const momentOf = (id) => (id === 'call' ? 'call' : GAMES[id] || MINIGAMES[id] ? 'game' : ['gallery', 'calendar', 'notes', 'wishlist'].includes(id) ? 'memories' : null);
+  const music = initMusic(ctx, { momentOf });
+  REGISTRY.music = { title: 'Music room', icon: '🎵', open: (api) => music.panel(api) };
 
   // Live state listeners for whatever activity panel is open
   const remoteHandlers = new Set();
@@ -82,12 +89,15 @@ export function initActivities(ctx) {
     let body;
     try { body = act.open(api); } catch (e) { console.error(e); body = ui.h('p', { class: 'error' }, 'This activity crashed: ' + e.message); }
     if (!body) return api._cleanup(); // activities like "invite" just open another panel
-    ui.panel({ title: `${act.icon} ${item?.data?.label || act.title}`, body, wide: act.wide, onClose: api._cleanup });
+    ui.panel({ title: `${act.icon} ${item?.data?.label || act.title}`, body, wide: act.wide, onClose: () => { api._cleanup(); music.activity(null); } });
+    music.activity(id); // the background music follows what you're doing
   }
 
   bus.on('item:activate', ({ item, room }) => {
     const def = ctx.use('build.itemDef')(item.kind);
-    const id = item.activity || def?.activity;
+    // music furniture opens the Music room (unless someone linked it to a page with 🔗 Portal)
+    const musicy = ['jukebox', 'dj_booth', 'speaker', 'karaoke', 'disco_ball'].includes(item.kind) && !item.data?.url;
+    const id = item.activity || (musicy ? 'music' : def?.activity);
     if (id) openActivity(id, { item, room });
   });
 
@@ -98,6 +108,8 @@ export function initActivities(ctx) {
   ui.addDockButton({ id: 'watch', icon: '🎬', label: 'Watch', onClick: () => openActivity('watch', { key: 'house:watch-next' }), order: 46, group: 'more' });
   // Trip planner in the "⋯ More" ribbon, so every house can plan a trip (not only rooms with a globe)
   ui.addDockButton({ id: 'trip', icon: '✈️', label: 'Trips', onClick: () => openActivity('trip', { key: 'house:trip-planner' }), order: 45, group: 'more' });
+  // Music room in the ⋯ More ribbon (the mini player on the left opens it too)
+  ui.addDockButton({ id: 'music', icon: '🎵', label: 'Music', onClick: () => openActivity('music', { key: MUSIC_KEY }), order: 43, group: 'more' });
   // Video call (FaceTime / Google Meet) in the ⋯ More ribbon: works from any room
   ui.addDockButton({ id: 'call', icon: '📞', label: 'Call', onClick: () => openActivity('call', { key: CALL_KEY }), order: 44, group: 'more' });
 }
