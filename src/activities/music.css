@@ -1,0 +1,27 @@
+/* Music room styles (owned by Activities): the mini player on the left and the Music panel. */
+.music-mini { position: absolute; left: 12px; bottom: calc(env(safe-area-inset-bottom) + 300px); width: min(300px, calc(100vw - 110px));
+  display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+.music-mini > * { pointer-events: auto; }
+.music-mini-bar { display: flex; align-items: center; gap: 4px; align-self: flex-start; max-width: 100%; padding: 4px;
+  background: rgba(255,250,243,.95); border-radius: 999px; box-shadow: var(--shadow, 0 4px 16px rgba(0,0,0,.15)); }
+.music-mini-label { border: none; background: transparent; font-weight: 700; font-size: .8rem; padding: .35em .6em; max-width: 170px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; touch-action: manipulation; }
+.music-mini-btn { border: none; background: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 17px; padding: 0; cursor: pointer; touch-action: manipulation; flex: none; }
+.music-frame { border-radius: 14px; overflow: hidden; box-shadow: var(--shadow, 0 4px 16px rgba(0,0,0,.15)); background: #111; }
+.music-frame iframe { display: block; width: 100%; border: 0; }
+/* folded = moved off screen but still playing (display:none could stop the song) */
+.music-frame.folded { position: absolute; left: -9999px; width: 300px; height: 1px; }
+.music .music-now { border: 2px solid var(--accent-2, #6c63ff); }
+.music .music-now-title { font-weight: 800; font-size: 1.05rem; }
+.music h4 { margin: 0 0 4px; }
+.music .music-vol { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.music .music-vol input { flex: 1; }
+.music .music-chips { flex-wrap: wrap; overflow: visible; margin: 6px 0; }
+.music .music-step { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; font-size: .9rem; }
+.music .music-row { display: flex; gap: 6px; }
+.music .music-row input { flex: 1; min-width: 0; }
+.music .music-song { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--line, #eadfce); }
+.music .music-song.playing .music-song-name { font-weight: 800; }
+.music .music-song-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.music .music-tag { font-size: .75rem; font-weight: 700; color: #fff; background: var(--accent, #ff6b8b); border-radius: 999px; padding: .15em .6em; }
+.music button.small { font-size: .85rem; padding: .35em .7em; }

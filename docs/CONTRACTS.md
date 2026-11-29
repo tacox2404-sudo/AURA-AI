@@ -66,6 +66,9 @@ and arrive on every other device as `live:<type>`. Types in use: `house-updated`
 World also keeps `pet` = `{ happy: 0-100, at }` (the pet's happiness) and these `party:<roomId>` = `{ until }` (so late arrivals join the party) and
 `ghosts` = list of memory ghosts `{ id, userId, name, avatar, roomId, msg, at, frames: [{ t, x, z, ry, sit, sy, e }] }` (max 3 per person, 12 per house).
 
+Activities keeps `house:music` = `{ now: songId | null, songs: [{ id, by, service: 'spotify' | 'apple' | 'youtube', url, embed, title, at }], people: { [userId]: service } }`
+(the Music room: the song on for the whole house, the house playlist, which music app each person uses). It reads World's `party:<roomId>` to play disco music during a party.
+
 ## Services (`ctx.use(name)(...)`)
 
 | Service | Provided by | What it does |
