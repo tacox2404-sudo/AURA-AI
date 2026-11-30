@@ -68,6 +68,9 @@ World also keeps `pet` = `{ happy: 0-100, at }` (the pet's happiness) and these 
 
 Activities keeps `house:music` = `{ now: songId | null, songs: [{ id, by, service: 'spotify' | 'apple' | 'youtube', url, embed, title, at }], people: { [userId]: service } }`
 (the Music room: the song on for the whole house, the house playlist, which music app each person uses). It reads World's `party:<roomId>` to play disco music during a party.
+Activities also keeps `house:watch-party` = `{ on, id, title, kind: 'stream' | 'youtube' | 'file' | 'link', service?, videoId?, url?, fileName?, by, playing, pos, at, sentAt, act, actBy }`
+(the watch party: everyone watches the same movie at the same time; "the movie was at `pos` seconds at time `at`"), and sends the live event
+`watch` (`{ key, act: 'react', emoji }` floating emoji, `{ act: 'hello' | 'here' | 'bye' }` who has the party open).
 
 ## Services (`ctx.use(name)(...)`)
 

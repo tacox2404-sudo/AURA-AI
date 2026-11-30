@@ -75,7 +75,7 @@ export const TRACKS = {
 };
 // Which default song goes with which moment
 const MOMENT_TRACK = { hangout: 'cozy', game: 'game', party: 'disco', memories: 'memories', night: 'night', call: null };
-const MOMENT_LABEL = { hangout: 'hanging out', game: 'game time', party: 'dance party', memories: 'memories', night: 'night time', call: 'video call (quiet)' };
+const MOMENT_LABEL = { hangout: 'hanging out', game: 'game time', party: 'dance party', memories: 'memories', night: 'night time', call: 'video call or movie (quiet)' };
 
 const midiHz = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
