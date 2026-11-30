@@ -58,8 +58,8 @@ export function createStreet(ctx, world) {
     const entrance = layout.rooms.get(layout.floors[0]?.rooms[0]); if (!entrance) return;
     const depth = Math.max(...layout.floors.map((f) => f.depth));
     const cx = entrance.ox + entrance.w / 2;
-    const zStreet = depth + 7.5;            // the middle of the road
-    const x0 = -30, x1 = layout.xMax + 34;
+    const zStreet = layout.out ? layout.out.street.z : depth + 7.5; // the middle of the road
+    const { x0, x1 } = streetSpan(layout);
     // pavement, road, a dashed line, kerbs
     box(group, x1 - x0, 0.06, 2.0, '#d9d2c5', (x0 + x1) / 2, -0.18, zStreet - 3.2);
     box(group, x1 - x0, 0.05, 4.4, '#5f6470', (x0 + x1) / 2, -0.19, zStreet);
@@ -138,6 +138,9 @@ export function createStreet(ctx, world) {
     for (const m of lampMats) m.emissiveIntensity = 0.2 + night * 1.6;
   }
 
+  /** A friend's front door (building coordinates, a step in front of it), or null. */
+  function friendDoor(houseId) { const h = geo?.houses.find((x) => x.id === houseId); return h ? new THREE.Vector3(h.door.x, 0, h.door.z - 0.6) : null; }
+
   /** The points to walk from just outside my front door to a friend's door. */
   function walkPoints(houseId) {
     const h = geo?.houses.find((x) => x.id === houseId); if (!h) return null;
@@ -155,5 +158,23 @@ export function createStreet(ctx, world) {
     if (checkT <= 0) { checkT = 120; refresh(); }
     applyNight(world.night());
   }
-  return { build, update, refresh, targets, walkPoints, enter, frontDoorCell: () => geo && geo.door, get group() { return group; } };
+  return { build, update, refresh, targets, walkPoints, enter, friendDoor, frontDoorCell: () => geo && geo.door, get group() { return group; } };
+}
+
+/** How far the street runs (the whole outside area). */
+function streetSpan(layout) {
+  return layout.out ? { x0: layout.out.ox + 1, x1: layout.out.ox + layout.out.w - 1 } : { x0: -30, x1: layout.xMax + 34 };
+}
+
+/** Lamp posts, tree trunks and garden bushes: the outside walk grid goes round them. */
+export function streetBlockers(layout, block) {
+  const entrance = layout.rooms.get(layout.floors[0]?.rooms[0]); if (!entrance || !layout.out) return;
+  const zStreet = layout.out.street.z; const { x0, x1 } = streetSpan(layout);
+  for (let x = x0 + 4; x < x1 - 2; x += 9) for (const side of [-1, 1]) {
+    const z = zStreet + side * 3.8;
+    block(x - 0.2, z - 0.2, x + 0.2, z + 0.2);
+    if (x + 4.5 < x1 - 2) block(x + 4.5 - 0.3, z - 0.3, x + 4.5 + 0.3, z + 0.3);
+  }
+  const cx = entrance.ox + entrance.w / 2;
+  for (const sd of [-1, 1]) for (const k of [1.6, 4.2]) block(cx + sd * 1.6 - 0.4, entrance.d + k - 0.4, cx + sd * 1.6 + 0.4, entrance.d + k + 0.4);
 }

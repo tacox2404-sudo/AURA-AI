@@ -20,9 +20,11 @@ import { buildAvatar, animateAvatar, setSitting, nameTag, randomAppearance } fro
 import { isSeat, seatSlots } from './seats.js';
 import { initWardrobe } from './wardrobe.js';
 import { makeWalkGrid } from './walkGrid.js';
-import { layoutBuilding, findRoute, linkPath, buildOutside, FLOOR_H, ROOF, roofFootprint, roofItemDef } from './building.js';
+import { layoutBuilding, findRoute, linkPath, buildOutside, FLOOR_H, ROOF, DEN, OUT, roofFootprint, roofItemDef } from './building.js';
+import { stationMesh } from './den.js';
+import { createYard, yardBlockers } from './yard.js';
 import { createRooftop } from './rooftop.js';
-import { createStreet } from './street.js';
+import { createStreet, streetBlockers } from './street.js';
 import { buildRoomMesh, setWallCut } from './roomMesh.js';
 import { buildWindows, lightAt, GLOWING } from './daylight.js';
 import { createPet } from './pet.js';
@@ -84,8 +86,13 @@ export function initWorld(ctx) {
   const topLevel = () => (layout ? layout.floors.length - (layout.roof ? 0 : 1) : 0); // the roof counts as one more level
   const viewFloor = () => (me.transit?.stairs ? Math.max(0, Math.min(topLevel(), Math.round((me.holder.position.y - 0.2) / FLOOR_H))) : curFloor());
   const onRoof = () => roomRef?.id === ROOF;
+  // places that are part of every building but are not saved rooms: the roof, the Game Den, outside
+  const ZONES = new Set([ROOF, DEN, OUT]);
+  const inZone = () => ZONES.has(roomRef?.id);
+  const zoneName = (id) => ({ [ROOF]: 'Rooftop', [DEN]: 'Game Den', [OUT]: 'Outside' })[id];
   let roofWalk = null; // walk grid of the rooftop
   let street = null;   // the friends' street (street.js), made further down
+  let yard = null;     // the sports yard (yard.js), made further down
   const roomCenter = (id) => layout.toGlobal(id, 0, 0);
   const toLocal = (id, g) => { const c = roomCenter(id); return new THREE.Vector3(g.x - c.x, 0, g.z - c.z); };
   const cellToLocal = (x, z, sw = 1, sd = 1) => new THREE.Vector3(x + sw / 2 - bounds.w / 2, 0, z + sd / 2 - bounds.d / 2);
@@ -114,8 +121,25 @@ export function initWorld(ctx) {
       houseGroup.add(mesh.group);
       rooms.set(room.id, { info, mesh, walk: walks.get(room.id), win });
     }
+    // the Game Den: a room like the others, with a station for every indoor game
+    if (layout.den) {
+      const info = layout.den; const room = info.room;
+      const mesh = buildRoomMesh(room, info, layout, itemMesh, footprint);
+      for (const st of info.stations) {
+        const m = stationMesh(st); m.position.set(st.x + 0.5 - info.w / 2, 0, st.z + 0.5 - info.d / 2);
+        mesh.group.add(m); mesh.items.push(m);
+      }
+      const avoid = layout.links.filter((l) => l.a === DEN).map((l) => l.cellA);
+      const win = buildWindows(room, info.walk, [[0, -1], [0, 1], [-1, 0]], avoid, { home: sky.textures.home, partner: null });
+      mesh.group.add(win.group); houseGroup.add(mesh.group);
+      rooms.set(DEN, { info, mesh, walk: info.walk, win });
+    }
     outside = buildOutside(layout, house);
     houseGroup.add(outside.group);
+    // outside: the yard and the street get in the way of walking, then the outside walk grid is made
+    if (layout.out) { yardBlockers(layout, layout.out.block); streetBlockers(layout, layout.out.block); layout.finishOutside(); }
+    outside.garden.grass.userData.outFloor = true;
+    yard?.build(layout);
     roofWalk = layout.roof ? makeWalkGrid(layout.roof.room, roofFootprint, roofItemDef) : null;
     street?.build(layout); // the friends' street in front of the building
     sky.setOutside(outside);
@@ -124,16 +148,18 @@ export function initWorld(ctx) {
 
   /** I'm now in this room: remember it, show the right floor, move the lights. */
   function enterRoom(room) {
-    const wasRoof = onRoof();
+    const wasZone = inZone();
     roomRef = room;
     const r = rooms.get(room.id);
-    walk = room.id === ROOF ? roofWalk : r?.walk || null;
+    walk = room.id === ROOF ? roofWalk : room.id === OUT ? layout.out?.walk || null : r?.walk || null;
     bounds = { w: room.size[0], d: room.size[1] };
     itemMeshes = []; floorMeshes = [];
     const f = curFloor();
     for (const x of rooms.values()) if (x.info.floor === f) { itemMeshes.push(...x.mesh.items); floorMeshes.push(x.mesh.floorMesh); }
     if (room.id === ROOF && outside.roof) { itemMeshes.push(...outside.roof.items); floorMeshes.push(outside.roof.floorMesh); }
-    if (wasRoof && room.id !== ROOF) sendZone(true); // tell the others I left the roof
+    if (room.id === OUT) floorMeshes.push(...outsideFloors());
+    if (wasZone && !ZONES.has(room.id)) sendZone(true); // tell the others I'm back in a normal room
+    if (room.id !== OUT) yard?.stop(false);
     updateVisibility(true);
     placeLights();
     applyDaylight();
@@ -215,7 +241,7 @@ export function initWorld(ctx) {
   const me = { holder: new THREE.Group(), av: null, path: [], pos: new THREE.Vector3(0, 0, 2), keys: new Set(), sit: null, pendingSit: null,
     run: false, faceAt: null, pendingFriend: null, transit: null, route: [], goal: null, wasMoving: false };
   scene.add(me.holder);
-  const clearPlans = () => { me.pendingSit = null; me.pendingFriend = null; me.pendingRoof = null; me.pendingStreet = null; me.faceAt = null; me.route = []; me.goal = null; };
+  const clearPlans = () => { me.pendingSit = null; me.pendingFriend = null; me.pendingRoof = null; me.pendingStreet = null; me.pendingStation = null; me.pendingYard = null; me.pendingDoor2 = null; me.faceAt = null; me.route = []; me.goal = null; };
   // first-person view: the camera at my avatar's eyes; drag to look around
   const fp = { on: false, yaw: 0, pitch: -0.05, last: null };
   let movingSelf = false; // true while I change room by walking (so the room change doesn't teleport me)
@@ -250,7 +276,7 @@ export function initWorld(ctx) {
     const now = performance.now();
     if (!left && now - lastZone < 150) return; lastZone = now;
     ctx.use('live.send')?.(left ? { type: 'zone', userId: store.get().me?.id, zone: null }
-      : { type: 'zone', userId: store.get().me?.id, zone: 'roof', x: +me.pos.x.toFixed(2), z: +me.pos.z.toFixed(2), sit: me.sit ? 1 : 0, sy: me.sit ? +me.sit.y.toFixed(3) : 0, ry: +me.holder.rotation.y.toFixed(2) });
+      : { type: 'zone', userId: store.get().me?.id, zone: roomRef.id, x: +me.pos.x.toFixed(2), z: +me.pos.z.toFixed(2), sit: me.sit ? 1 : 0, sy: me.sit ? +me.sit.y.toFixed(3) : 0, ry: +me.holder.rotation.y.toFixed(2) });
   }
   function placeHolder() {
     if (!layout || !roomRef) return;
@@ -261,12 +287,12 @@ export function initWorld(ctx) {
   // ---------- other players ----------
   const remotes = new Map(); // userId -> { holder, av, key, target (building coords), roomId, local }
   const zones = new Map();   // userId -> { x, z, sit, sy, ry } for people on the roof (live event 'zone')
-  bus.on('live:zone', (e) => { const id = e.userId || e.from; if (!id) return; if (e.zone === 'roof') zones.set(id, e); else zones.delete(id); syncRemotes(); });
+  bus.on('live:zone', (e) => { const id = e.userId || e.from; if (!id) return; if (e.zone) zones.set(id, { ...e, zone: e.zone === 'roof' ? ROOF : e.zone }); else zones.delete(id); syncRemotes(); });
   function syncRemotes() {
     const s = store.get();
     const f = curFloor();
     // people on the roof: use their roof spot instead of their presence
-    const players = s.players.map((p) => { const z = zones.get(p.userId); return z && layout?.roof ? { ...p, roomId: ROOF, x: z.x, z: z.z, sit: z.sit, sy: z.sy, ry: z.ry } : p; });
+    const players = s.players.map((p) => { const z = zones.get(p.userId); return z && layout?.rooms.has(z.zone) ? { ...p, roomId: z.zone, x: z.x, z: z.z, sit: z.sit, sy: z.sy, ry: z.ry } : p; });
     for (const id of [...zones.keys()]) if (!s.players.some((p) => p.userId === id)) zones.delete(id);
     const here = layout ? players.filter((p) => layout.rooms.get(p.roomId)?.floor === f) : []; // everyone on my floor
     const ids = new Set(here.map((p) => p.userId));
@@ -321,9 +347,10 @@ export function initWorld(ctx) {
     lastSent = now;
     const s = store.get();
     if (!s.me || !s.house) return;
-    if (onRoof()) { // presence keeps me at the top floor's balcony door; the zone event has my real spot
+    if (inZone()) { // presence keeps me at the door of the last real room; the zone event has my real spot
       sendZone(false);
-      const c = layout.floors[layout.floors.length - 1].balcony.cell; const t = layout.rooms.get(s.roomId);
+      const l = layout.links.find((x) => (x.a === s.roomId && x.b === roomRef.id) || (x.b === s.roomId && x.a === roomRef.id));
+      const c = l ? (l.a === s.roomId ? l.cellA : l.cellB) : onRoof() ? layout.floors[layout.floors.length - 1].balcony.cell : { x: 0, z: 0 }; const t = layout.rooms.get(s.roomId);
       if (t) ctx.use('live.presence')({ roomId: s.roomId, x: +(c.x + 0.5 - t.w / 2).toFixed(2), z: +(c.z + 0.5 - t.d / 2).toFixed(2), name: s.me.username, avatar: s.me.avatar, sit: 0, sy: 0, ry: 0 });
       return;
     }
@@ -372,9 +399,9 @@ export function initWorld(ctx) {
   function finishTransit() {
     const leg = me.transit.leg; const end = me.transit.pts[me.transit.pts.length - 1];
     me.transit = null; me.route.shift();
-    const room = leg.to === ROOF ? layout.roof.room : store.get().house.rooms.find((r) => r.id === leg.to);
+    const room = ZONES.has(leg.to) ? layout.rooms.get(leg.to).room : store.get().house.rooms.find((r) => r.id === leg.to);
     movingSelf = true;
-    if (leg.to !== ROOF) store.set({ roomId: leg.to }); // my store listener calls enterRoom() for me (the roof isn't a saved room)
+    if (!ZONES.has(leg.to)) store.set({ roomId: leg.to }); // my store listener calls enterRoom() for me (the roof isn't a saved room)
     movingSelf = false;
     if (roomRef?.id !== leg.to && room) enterRoom(room);
     const p = toLocal(leg.to, end); me.pos.set(p.x, 0, p.z);
@@ -389,6 +416,9 @@ export function initWorld(ctx) {
     if (goal.type === 'item') useItem(goal.item);
     if (goal.type === 'seat') trySit(goal.item, goal.p);
     if (goal.type === 'roof') useRoofItem(goal.kind);
+    if (goal.type === 'station') useStation(goal.id);
+    if (goal.type === 'yard') useYard(goal.id);
+    if (goal.type === 'friend') walkToDoor(goal.houseId, goal.name);
     if (goal.type === 'street') { // walk to the front door, then out (see the arrival code in the loop)
       const info = layout.rooms.get(roomRef.id);
       me.path = walk.pathToCell(me.pos, { x: Math.floor(info.w / 2), z: info.d - 1 }) || [];
@@ -407,9 +437,39 @@ export function initWorld(ctx) {
   /** Tapped a friend's house on the street: walk out of the front door and over to theirs. */
   function goStreet(target) {
     if (!target || target.empty) { ui.toast('Add friends and ask them to open their house for visits 💌'); return ctx.use('social.openFriends')(); }
-    const entrance = layout.floors[0].rooms[0];
-    goTo(entrance, { type: 'street', houseId: target.houseId, name: target.name });
+    if (roomRef.id === OUT) return walkToDoor(target.houseId, target.name);
+    goTo(OUT, { type: 'friend', houseId: target.houseId, name: target.name });
   }
+  /** In the Game Den: walk up to a game station, face it, then the game opens. */
+  function useStation(id) {
+    const st = layout.den?.stations.find((x) => x.id === id); if (!st || !walk) return;
+    standUp(); clearPlans(); me.run = false;
+    me.path = walk.pathToItem(me.pos, st) || [];
+    me.faceAt = cellToLocal(st.x, st.z, 1, 1);
+    me.pendingStation = st;
+  }
+  function openStation(st) {
+    ctx.use('activities.open')(st.game, { key: `house:den:${st.game}`, room: { id: DEN, name: 'Game Den', items: [] } });
+  }
+  /** Outside: walk to a game in the sports yard, then play it. */
+  function useYard(id) {
+    const spot = yard.spots.find((x) => x.id === id); if (!spot || !walk) return;
+    standUp(); clearPlans(); me.run = false;
+    me.path = walk.pathToPoint(me.pos, toLocal(OUT, spot.stand)) || [];
+    if (me.path.length) showMarker(me.path[me.path.length - 1], false);
+    me.pendingYard = id;
+  }
+  /** Outside: walk across the street to a friend's front door, then go in. */
+  function walkToDoor(houseId, name) {
+    const door = street.friendDoor(houseId); if (!door || !walk) return street.enter(houseId, name);
+    standUp(); clearPlans(); me.run = false;
+    me.path = walk.pathToPoint(me.pos, toLocal(OUT, door)) || [];
+    if (me.path.length) showMarker(me.path[me.path.length - 1], false);
+    me.pendingDoor2 = { houseId, name };
+  }
+  /** The ground you can tap outside: grass, the street, the courts. */
+  const outsideFloors = () => [outside?.garden.grass, ...(street?.group ? [street.group] : []), ...(yard?.group ? [yard.group] : [])].filter(Boolean);
+
   /** On the roof: walk up to the telescope / fireworks / hot tub / lounger, then use it. */
   function useRoofItem(kind) {
     const it = layout.roof.room.items.find((i) => i.kind === kind); if (!it || !walk) return;
@@ -549,10 +609,22 @@ export function initWorld(ctx) {
     }
 
     // furniture and floors: in play mode anywhere on my floor; when building or with Pip, only my room
-    const pool = playing ? [...itemMeshes, ...floorMeshes] : [...(rooms.get(roomRef.id)?.mesh.items || []), rooms.get(roomRef.id)?.mesh.floorMesh].filter(Boolean);
+    const pool = playing ? [...itemMeshes, ...floorMeshes, ...(viewFloor() === 0 && roomRef.id !== OUT ? outsideFloors() : [])] : [...(rooms.get(roomRef.id)?.mesh.items || []), rooms.get(roomRef.id)?.mesh.floorMesh].filter(Boolean);
     const hit = firstShown(ray.intersectObjects(pool, true));
     if (!hit) return;
     const ud = hit.object.userData;
+    // the Game Den's stations, the yard's games, the ground outside
+    if (playing && ud.station) return roomRef.id === DEN ? useStation(ud.station) : goTo(DEN, { type: 'station', id: ud.station });
+    if (playing && ud.yard) return roomRef.id === OUT ? useYard(ud.yard) : goTo(OUT, { type: 'yard', id: ud.yard });
+    if (ud.outFloor || (street?.group && isInside(hit.object, street.group)) || (yard?.group && isInside(hit.object, yard.group))) {
+      if (!playing || !layout.out) return;
+      const p = clampTo(toLocal(OUT, hit.point), layout.out);
+      if (roomRef.id !== OUT) return goTo(OUT, { type: 'point', p });
+      standUp(); clearPlans(); me.run = false;
+      me.path = walk.pathToPoint(me.pos, p) || [];
+      if (me.path.length) showMarker(me.path[me.path.length - 1], false);
+      return;
+    }
     // the rooftop: its things and its floor
     if (ud.roofItem || ud.roofFloor) {
       if (!playing) return;
@@ -560,7 +632,7 @@ export function initWorld(ctx) {
       if (ud.roofItem) return useRoofItem(ud.roofItem);
     }
     const roomId = ud.roofFloor ? ROOF : ud.roomId || ud.floorOf || hitRoom(hit.object);
-    const room = roomId === ROOF ? layout.roof.room : s.house.rooms.find((r) => r.id === roomId);
+    const room = ZONES.has(roomId) ? layout.rooms.get(roomId)?.room : s.house.rooms.find((r) => r.id === roomId);
     if (!room) return;
     const local = toLocal(roomId, hit.point);
     const b = { w: room.size[0], d: room.size[1] };
@@ -575,7 +647,7 @@ export function initWorld(ctx) {
       return;
     }
     // the floor
-    if (roomId === roomRef.id && roomId !== ROOF) bus.emit('world:tap', { target: 'floor', cell: localToCell(local, b), room });
+    if (roomId === roomRef.id && !ZONES.has(roomId)) bus.emit('world:tap', { target: 'floor', cell: localToCell(local, b), room });
     if (!playing || !walk) return;
     const now = performance.now();
     const dbl = now - lastFloorTap.t < 350 && Math.hypot(e.clientX - lastFloorTap.x, e.clientY - lastFloorTap.y) < 40;
@@ -593,6 +665,7 @@ export function initWorld(ctx) {
     if (ud.stairs === 'down') return goFloor(-1);
     if (ud.stairs === 'gap') return goFloor(ud.floor === curFloor() ? 1 : -1); // tapped the spiral itself
   }
+  const clampTo = (p, info) => { p.x = Math.max(-info.w / 2 + 0.3, Math.min(info.w / 2 - 0.3, p.x)); p.z = Math.max(-info.d / 2 + 0.3, Math.min(info.d / 2 - 0.3, p.z)); return p; };
   const clampToRoom = (p) => { p.x = Math.max(-bounds.w / 2 + 0.3, Math.min(bounds.w / 2 - 0.3, p.x)); p.z = Math.max(-bounds.d / 2 + 0.3, Math.min(bounds.d / 2 - 0.3, p.z)); return p; };
 
   // A ring on the floor where you're walking to (orange when running).
@@ -675,7 +748,7 @@ export function initWorld(ctx) {
     function render() {
       const s = store.get(); const n = layout ? topLevel() + 1 : 0; const f = curFloor();
       box.style.display = s.house && n > 1 && s.mode !== 'build' ? 'flex' : 'none';
-      name.textContent = onRoof() ? 'Rooftop' : layout?.floors[f]?.name || '';
+      name.textContent = zoneName(roomRef?.id) || layout?.floors[f]?.name || '';
       up.disabled = f >= n - 1; dn.disabled = f <= 0;
       up.style.opacity = up.disabled ? '.3' : '1'; dn.style.opacity = dn.disabled ? '.3' : '1';
     }
@@ -708,7 +781,7 @@ export function initWorld(ctx) {
     },
   };
   Object.assign(world, {
-    walkOf: (roomId) => (roomId === ROOF ? roofWalk : rooms.get(roomId)?.walk || null),
+    walkOf: (roomId) => (roomId === ROOF ? roofWalk : roomId === OUT ? layout?.out?.walk || null : rooms.get(roomId)?.walk || null),
     roomItems: (roomId) => (roomId === ROOF ? layout?.roof?.room.items || [] : rooms.get(roomId)?.info.room.items || []),
     footprint: (item) => ctx.use('build.footprint')(item),
     roomFloor: (roomId) => layout?.rooms.get(roomId)?.floor ?? -1,
@@ -725,6 +798,24 @@ export function initWorld(ctx) {
     rideTo: (level) => goTo(level === layout.roof?.floor ? ROOF : layout.floors[level].balcony.roomId, null, { elevator: true }),
   });
   const rooftop = createRooftop(ctx, host, world);
+  Object.assign(world, {
+    makeAvatar: () => buildAvatar(randomAppearance()),
+    playEmote: (id) => emotes.play(id),
+    float: (holder, icon) => floatEmoji(scene, holder, icon),
+    face: (g) => { if (roomRef && layout) me.faceAt = toLocal(roomRef.id, g); },
+    zoomTo: (z) => { zoom = clampZoom(z); },
+    /** point the camera at a spot (building coordinates) while a game is on; null = back to following me */
+    lookAt: (v) => { camOverride = v ? v.clone() : null; },
+  });
+  yard = createYard(ctx, host, world);
+  if (layout) yard.build(layout);
+  /** Walk to a game: a Den station ('chess', 'darts'...) or a yard game ('football', 'golf', 'bowling', 'hoops', 'trampoline'). */
+  ctx.provide('world.playAt', (id) => {
+    if (!layout) return false;
+    if (layout.den?.stations.some((x) => x.id === id)) return roomRef.id === DEN ? (useStation(id), true) : goTo(DEN, { type: 'station', id });
+    if (yard.spots.some((x) => x.id === id)) return roomRef.id === OUT ? (useYard(id), true) : goTo(OUT, { type: 'yard', id });
+    return false;
+  });
   world.cellGlobal = (roomId, cell) => layout.cellGlobal(roomId, cell);
   street = createStreet(ctx, world);
   if (layout) street.build(layout);
@@ -748,7 +839,8 @@ export function initWorld(ctx) {
     const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect * 0.94;
     let need = 1;
     for (const x of [-1, 1]) for (const z of [-1, 1]) for (const y of [-0.5, 1.6]) {
-      tmpP.set(x * bounds.w / 2, y, z * bounds.d / 2);
+      const fb = roomRef?.id === OUT ? { w: 14, d: 14 } : bounds; // outside: frame the 14 m around me
+      tmpP.set(x * fb.w / 2, y, z * fb.d / 2);
       const along = tmpP.dot(camDir);
       need = Math.max(need, along + Math.abs(tmpP.dot(tmpR)) / tanH, along + Math.abs(tmpP.dot(tmpU)) / tanV);
     }
@@ -802,7 +894,7 @@ export function initWorld(ctx) {
   /** Walk to any room of the house (through doorways and up/down the stairs). False if it doesn't exist. */
   ctx.provide('world.goToRoom', (roomId) => (layout?.rooms.has(roomId) ? goTo(roomId, null) : false));
   /** Which floor I'm on (0 = ground floor) and how many floors there are. */
-  ctx.provide('world.floor', () => ({ floor: curFloor(), floors: layout?.floors.length || 0, roof: onRoof(), name: onRoof() ? 'Rooftop' : layout?.floors[curFloor()]?.name || '' }));
+  ctx.provide('world.floor', () => ({ floor: curFloor(), floors: layout?.floors.length || 0, roof: onRoof(), zone: inZone() ? roomRef.id : null, name: zoneName(roomRef?.id) || layout?.floors[curFloor()]?.name || '' }));
 
   function startSit() {
     const { slot, item } = me.pendingSit; me.pendingSit = null;
@@ -863,6 +955,7 @@ export function initWorld(ctx) {
   const clock = new THREE.Clock();
   const camTarget = new THREE.Vector3();
   const focus = new THREE.Vector3();
+  let camOverride = null; // a game can ask the camera to look at its playing area
   const SPEED = 3.2;
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.05);
@@ -916,6 +1009,9 @@ export function initWorld(ctx) {
       if (me.pendingSit) startSit();
       else if (me.route.length) startTransit(me.route[0]);
       else if (me.pendingRoof) { const k = me.pendingRoof; me.pendingRoof = null; rooftop.use(k); }
+      else if (me.pendingStation) { const st = me.pendingStation; me.pendingStation = null; openStation(st); }
+      else if (me.pendingYard) { const id = me.pendingYard; me.pendingYard = null; yard.use(id); }
+      else if (me.pendingDoor2) { const d = me.pendingDoor2; me.pendingDoor2 = null; ui.toast('Knock knock 🚪'); street.enter(d.houseId, d.name); }
       else if (me.pendingStreet) {
         const t = me.pendingStreet; me.pendingStreet = null;
         const pts = street.walkPoints(t.houseId);
@@ -954,7 +1050,7 @@ export function initWorld(ctx) {
       if (!t) bounces.delete(id);
     }
     pet.update(dt, { night: lastLight?.night || 0 });
-    together.update(dt); party.update(dt); ghosts.update(dt); rooftop.update(dt); street.update(dt);
+    together.update(dt); party.update(dt); ghosts.update(dt); rooftop.update(dt); street.update(dt); yard.update(dt);
     // the elevator cab rides with me (when I'm inside it)
     if (me.transit?.elevator && outside.elevator) {
       const cab = outside.elevator.cab, p = me.holder.position;
@@ -968,9 +1064,10 @@ export function initWorld(ctx) {
     camYaw += (camYawTarget - camYaw) * Math.min(1, dt * 7);
     camDir.set(Math.sin(camYaw) * 0.996, 0.85, Math.cos(camYaw) * 0.996).normalize();
     // At normal zoom the camera looks at the room centre (the whole room fits). Zoomed in, it follows me.
-    const follow = me.transit ? 1 : 0.15 + 0.85 * Math.min(1, Math.max(0, (1 - zoom) / (1 - ZOOM_MIN)));
+    const follow = me.transit || roomRef?.id === OUT ? 1 : 0.15 + 0.85 * Math.min(1, Math.max(0, (1 - zoom) / (1 - ZOOM_MIN)));
     const c = roomCenter(roomRef.id);
     focus.set(c.x + (me.holder.position.x - c.x) * follow, (me.transit ? me.holder.position.y : c.y) + 0.5, c.z + (me.holder.position.z - c.z) * follow);
+    if (camOverride && !fp.on) focus.set(camOverride.x, camOverride.y + 0.5, camOverride.z);
     camTarget.lerp(focus, Math.min(1, dt * (me.transit ? 6 : 4)));
     if (fp.on) {
       // first person: eyes at head height, looking where I walk (drag to look around)
@@ -1003,11 +1100,11 @@ export function initWorld(ctx) {
       const firstTime = !layout;
       if (s.house !== prev.house || !layout) {
         // the house changed (or we just came in): rebuild the building, keep my spot if my room is still there
-        const wasRoof = onRoof();
-        const keep = !firstTime && room && (roomRef?.id === room.id || wasRoof);
+        const wasZone = inZone() ? roomRef.id : null;
+        const keep = !firstTime && room && (roomRef?.id === room.id || !!wasZone);
         buildHouse(s.house);
         if (room) {
-          enterRoom(wasRoof && layout.roof ? layout.roof.room : room); // still on the roof after a rebuild
+          enterRoom(wasZone && layout.rooms.get(wasZone) ? layout.rooms.get(wasZone).room : room); // still on the roof / in the Den / outside after a rebuild
           if (keep) {
             if (me.path.length && walk) me.path = walk.pathToPoint(me.pos, me.path[me.path.length - 1]) || []; // furniture moved: re-plan
             if (me.sit && !room.items.some((i) => i.id === me.sit.item)) standUp(); // my seat was removed
@@ -1027,7 +1124,7 @@ export function initWorld(ctx) {
     if (s.mode === 'build' && prev.mode !== 'build') { // building: get off the sofa, back to the house view, down from the roof
       clearPlans(); standUp(); emotes.close(); me.transit = null;
       if (fp.on) setFirstPerson(false);
-      if (onRoof()) { const r = currentRoom(s); if (r) { enterRoom(r); spawn(); } }
+      if (inZone()) { const r = currentRoom(s); if (r) { enterRoom(r); spawn(); } }
     }
     if (s.mode !== prev.mode) updateVisibility(true);
     rotateBtn.style.display = s.house && !fp.on ? 'block' : 'none';
@@ -1038,7 +1135,7 @@ export function initWorld(ctx) {
 
   bus.on('room:goto', ({ roomId }) => {
     // on the roof, store.roomId is still the top floor's room: jumping "there" must still bring me down
-    if (onRoof() && roomId === store.get().roomId) { const r = currentRoom(store.get()); if (r) { enterRoom(r); spawn(); } return; }
+    if (inZone() && roomId === store.get().roomId) { const r = currentRoom(store.get()); if (r) { enterRoom(r); spawn(); } return; }
     store.set({ roomId });
   });
   rebuildMyAvatar();

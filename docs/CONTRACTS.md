@@ -60,10 +60,10 @@ and arrive on every other device as `live:<type>`. Types in use: `house-updated`
 `chat`, `state`, `points`, `draw`, `emote` (World: `{ userId, emote: 'wave' | 'dance' | 'cheer' | 'jump' | 'laugh' | 'sleep' | 'heart' }`),
 `together` (World: `{ userId, to, act: 'hug' | 'highfive' | 'hands-ask' | 'hands-yes' | 'hands-no' | 'hands-off' }`),
 `pet` (World: where the house pet is, sent by the one device running its brain: `{ s: { roomId, x, z, y, ry, act, ball, fav }, happy }`), `pet-cmd` (World: `{ userId, cmd: 'pet' | 'sit' | 'spin' | 'fetch' | 'come', ball? }`),
-`zone` (World: `{ userId, zone: 'roof' | null, x, z, sit, sy, ry }`: I'm on the rooftop at this spot; presence can only name rooms, so it keeps me at the top floor's balcony door), `fireworks` (World: `{ seed }`, a fireworks show over the building),
+`zone` (World: `{ userId, zone: '__roof' | '__den' | '__out' | null, x, z, sit, sy, ry }`: I'm on the rooftop, in the Game Den or outside, at this spot; presence can only name rooms, so it keeps me at the top floor's balcony door), `fireworks` (World: `{ seed }`, a fireworks show over the building),
 `party` (World: `{ roomId, until }`, a dance party in that room until that time, 0 = stopped), `ghost-new` (World: someone left a memory ghost, reload them).
 
-World also keeps `pet` = `{ happy: 0-100, at }` (the pet's happiness) and these `party:<roomId>` = `{ until }` (so late arrivals join the party) and
+World also keeps `yard:best` = `{ football: { score, name }, golf: { strokes, name }, bowling: { score, name } }` (house records in the sports yard), `pet` = `{ happy: 0-100, at }` (the pet's happiness) and these `party:<roomId>` = `{ until }` (so late arrivals join the party) and
 `ghosts` = list of memory ghosts `{ id, userId, name, avatar, roomId, msg, at, frames: [{ t, x, z, ry, sit, sy, e }] }` (max 3 per person, 12 per house).
 
 Activities keeps `house:music` = `{ now: songId | null, songs: [{ id, by, service: 'spotify' | 'apple' | 'youtube', url, embed, title, at }], people: { [userId]: service } }`
@@ -88,6 +88,7 @@ Activities also keeps `house:watch-party` = `{ on, id, title, kind: 'stream' | '
 | `world.firstPerson(on?)` | World | first-person view on/off (toggles without an argument) |
 | `world.roofUse(kind)` | World | walk to the rooftop and use `telescope`, `fireworks`, `hottub` or `lounger` |
 | `world.walkToFriend(houseId)` | World | walk out of the front door, along the friends' street, to a friend's open house, then go in (uses `social.visit(houseId)` when Social provides it, else opens the Friends panel) |
+| `world.playAt(id)` | World | walk to a game and start it: a Game Den station (`chess`, `checkers`, `flip`, `mancala`, `seabattle`, `dots`, `darts`, `connect4`, `tictactoe`, `draw`, `arcade`, `trophy`) opens that Activities game (key `house:den:<game>`); a yard game (`hoops` opens Hoops with key `house:yard:hoops`; `football`, `golf`, `bowling` and `trampoline` are played in 3D by World) |
 | `world.party()` | World | start or stop a dance party in my room |
 | `world.emote(id)` | World | play an emote on my avatar and show it to everyone (`wave`, `dance`, `cheer`, `jump`, `laugh`, `sleep`, `heart`) |
 | `world.sitOn(itemId)`, `world.standUp()`, `world.isSitting()` | World | walk to a seat (sofa, chair...) in the current room and sit; stand up; am I sitting? Others see it through Presence `sit`/`sy`/`ry` |

@@ -112,7 +112,7 @@ export function buildRoomMesh(room, info, layout, itemMesh, footprint) {
   const isEntrance = info.floor === 0 && info.index === 0;
 
   addWall([0, -1], 0, w, [], false); // back
-  addWall([0, 1], 0, w, isEntrance ? [Math.floor(w / 2)] : [], false, isEntrance ? 'wood' : null); // front (front door in the entrance)
+  addWall([0, 1], 0, w, isEntrance ? [Math.floor(w / 2)] : [], false); // front (an open front doorway in the entrance: walk out to the garden)
   // left: shared with the left neighbour where they overlap (that room draws the shared part)
   if (left) addWall([-1, 0], Math.min(d, left.d), d, [], false);
   else addWall([-1, 0], 0, d, [], false);
