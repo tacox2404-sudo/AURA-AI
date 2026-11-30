@@ -20,6 +20,8 @@
 // Shared data: backend state 'house:watch-party' = Party (see PARTY_KEY below).
 // Live (not saved): live event 'watch' = { key, act: 'react', emoji } | { act: 'hello' | 'here' | 'bye', name }.
 
+import { outLinks } from './links.js';
+
 export const PARTY_KEY = 'house:watch-party';
 // Party = { on, id, title, kind: 'stream' | 'youtube' | 'file' | 'link', service?, videoId?, url?, fileName?,
 //           by, playing, pos, at, sentAt, act, actBy }
@@ -143,6 +145,7 @@ export const PARTY = {
       const meId = api.me.id;
       const who = (uid) => (uid === meId ? 'You' : api.nameOf(uid));
       const root = h('div', { class: 'trip watch party' });
+      outLinks(root, api); // links that open a new tab still work where new tabs are blocked
       let party = null;      // the shared state (plus localAt, our own clock's version of "at")
       let movie = pending; pending = null;
       let player = null;     // YouTube or video player, when there is one
