@@ -40,3 +40,6 @@
 /* Keep the Tic-Tac-Toe board inside a 390px phone screen (cells were growing too wide) */
 .ttt { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ttt-cell { padding: 0; min-width: 0; }
+
+/* "💤 Marco is away" under a game board (seats.js) */
+.gm-away { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px 10px; border-radius: 10px; background: rgba(124, 92, 255, 0.08); }

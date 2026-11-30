@@ -221,13 +221,23 @@ export function initMusic(ctx, { momentOf }) {
     try { shared = { now: null, songs: [], people: {}, ...((await backend.getState(s.house.id, MUSIC_KEY)) || {}) }; } catch { /* keep the old */ }
     refresh();
   }
-  async function saveShared(next) {
+  /** change(shared) -> new shared. Shown at once, then applied to the NEWEST saved music state,
+   *  so two people adding songs at the same time both keep theirs. */
+  async function saveShared(change) {
     const s = store.get(); if (!s.house) return;
+    const empty = { now: null, songs: [], people: {} };
+    shared = change(shared); refresh();
+    let latest = shared;
+    try { latest = { ...empty, ...((await backend.getState(s.house.id, MUSIC_KEY)) || {}) }; } catch { /* offline: use what we have */ }
+    const next = change(latest);
     shared = next; refresh();
     await backend.setState(s.house.id, MUSIC_KEY, next);
     ctx.use('live.send')?.({ type: 'state', key: MUSIC_KEY, value: next });
   }
   bus.on('house:entered', () => { partyUntil = 0; load(); checkParty(); });
+  // the phone woke up / the Wi-Fi came back: we may have missed a song change, read it again
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+  addEventListener('online', () => load());
   bus.on('house:left', () => { shared = { now: null, songs: [], people: {} }; refresh(); });
   bus.on('live:state', (e) => {
     if (e.key !== MUSIC_KEY) return;
@@ -312,9 +322,8 @@ export function initMusic(ctx, { momentOf }) {
       let name = title.value.trim();
       if (!name) { try { const prev = await api.linkPreview(link.value.trim()); name = prev?.title || ''; } catch { /* demo has no previews */ } }
       const song = { id: 's' + Date.now().toString(36), by: me, service: p.service, url: link.value.trim(), embed: p.embed, title: (name || `${SERVICES[p.service].label} song`).slice(0, 60), at: Date.now() };
-      const songs = [song, ...shared.songs].slice(0, 12); // keep the last 12
       mine.off = false; saveMine();
-      await saveShared({ ...shared, songs, now: song.id });
+      await saveShared((sh) => ({ ...sh, songs: [song, ...sh.songs].slice(0, 12), now: song.id })); // keep the last 12
       link.value = ''; title.value = '';
       api.toast('🎵 It\'s on! Tap ▶ on the player on the left.');
       api.award(1, 'putting on a song');
@@ -337,7 +346,7 @@ export function initMusic(ctx, { momentOf }) {
           h('div', { class: 'row-btns' },
             h('button', { class: mine.off ? 'primary' : '', onclick: () => { mine.off = !mine.off; saveMine(); synth.unlock(); refresh(); } }, mine.off ? '🔊 Turn music on' : '🔇 All music off'),
             song ? h('button', { onclick: () => { mine.hidden = [...mine.hidden, song.id].slice(-30); saveMine(); refresh(); api.toast('Hidden on your device'); } }, '🙉 Not for me') : null,
-            song ? h('button', { onclick: () => saveShared({ ...shared, now: null }) }, '✕ Take it off for everyone') : null),
+            song ? h('button', { onclick: () => saveShared((sh) => ({ ...sh, now: null })) }, '✕ Take it off for everyone') : null),
           h('label', { class: 'music-vol' }, '🔉', h('input', { type: 'range', min: '0', max: '1', step: '0.05', value: String(mine.volume), 'aria-label': 'Volume of the default music',
             oninput: (e) => { mine.volume = +e.target.value; saveMine(); synth.setVolume(mine.volume); } }), '🔊')),
 
@@ -356,7 +365,7 @@ export function initMusic(ctx, { momentOf }) {
           h('p', { class: 'muted' }, myService ? `You use ${SERVICES[myService].label}. ` : 'Which app do you use? ',
             'We never see your password: the player uses your login in this browser (logged in = full songs, otherwise short previews).'),
           h('div', { class: 'chips music-chips' }, ...Object.entries(SERVICES).map(([id, sv]) =>
-            h('button', { class: 'chip' + (myService === id ? ' active' : ''), onclick: () => saveShared({ ...shared, people: { ...shared.people, [me]: id } }) }, `${sv.icon} ${sv.label}`))),
+            h('button', { class: 'chip' + (myService === id ? ' active' : ''), onclick: () => saveShared((sh) => ({ ...sh, people: { ...sh.people, [me]: id } })) }, `${sv.icon} ${sv.label}`))),
           h('div', { class: 'music-step' }, h('b', {}, '1.'), ' Find a song', h('div', { class: 'music-row' }, query,
             h('button', { onclick: () => { const q = query.value.trim(); window.open(SERVICES[myService || 'spotify'].search(q || 'love songs'), '_blank', 'noopener'); } }, '🔍 Find'))),
           h('div', { class: 'music-step' }, h('b', {}, '2.'), ' In the app tap Share → Copy link, then paste it', link, title,
@@ -368,8 +377,8 @@ export function initMusic(ctx, { momentOf }) {
           ...shared.songs.map((s) => h('div', { class: 'music-song' + (s.id === shared.now ? ' playing' : '') },
             h('span', { class: 'music-song-name' }, `${SERVICES[s.service]?.icon || '🎵'} ${s.title}`, h('small', { class: 'muted' }, ` · ${s.by === me ? 'you' : nameOf(s.by)}`)),
             s.id === shared.now ? h('span', { class: 'music-tag' }, 'on now')
-              : h('button', { class: 'small', 'aria-label': 'Play this', onclick: () => { mine.hidden = mine.hidden.filter((x) => x !== s.id); saveMine(); saveShared({ ...shared, now: s.id }); } }, '▶'),
-            h('button', { class: 'small', 'aria-label': 'Remove this song', onclick: () => saveShared({ ...shared, songs: shared.songs.filter((x) => x.id !== s.id), now: shared.now === s.id ? null : shared.now }) }, '🗑')))) : null,
+              : h('button', { class: 'small', 'aria-label': 'Play this', onclick: () => { mine.hidden = mine.hidden.filter((x) => x !== s.id); saveMine(); saveShared((sh) => ({ ...sh, now: s.id })); } }, '▶'),
+            h('button', { class: 'small', 'aria-label': 'Remove this song', onclick: () => saveShared((sh) => ({ ...sh, songs: sh.songs.filter((x) => x.id !== s.id), now: sh.now === s.id ? null : sh.now })) }, '🗑')))) : null,
 
         // the default music
         h('div', { class: 'card' },
