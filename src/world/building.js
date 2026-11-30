@@ -13,7 +13,11 @@
 // presence and seats) are centred on the room, exactly like before.
 
 import * as THREE from 'three';
+import { makeWalkGrid } from './walkGrid.js';
+import { DEN_W, DEN_D, denStations } from './den.js';
 
+export const DEN = '__den';    // the Game Den next to the Entrance (not a saved room either)
+export const OUT = '__out';    // outside: garden, sports yard, street (walkable, not a saved room)
 export const ROOF = '__roof';  // the id of the rooftop (not a saved room: it's part of every building)
 export const FLOOR_H = 3.0;     // floor to floor height (walls are 2.6 high)
 export const PER_FLOOR = 2;     // rooms side by side on one floor
@@ -89,7 +93,45 @@ export function layoutBuilding(house, walks) {
     elevator = { x: stair.x, z: stair.z + 2.75 };
     roof.elevatorCell = { x: Math.min(w - 1, Math.floor(elevator.x - 1.15)), z: Math.floor(elevator.z) };
   }
-  return { floors, rooms, links, stair, xMax, toGlobal, cellGlobal, roof, elevator };
+  // ---- the Game Den: one more room on the ground floor, left of the Entrance, through a doorway
+  let den = null; let out = null; const ent = rooms.get(floors[0]?.rooms[0]);
+  if (ent) {
+    const d = Math.min(DEN_D, ent.d);
+    const denRoom = { id: DEN, name: 'Game Den', size: [DEN_W, d], items: [], theme: { floor: '#8a6a4f', wall: '#3f5f5a', accent: '#e9c46a', wood: '#7a4e2d' } };
+    const stations = denStations(DEN_W, d);
+    den = { room: denRoom, floor: 0, index: -1, ox: -DEN_W, oz: 0, y: 0, w: DEN_W, d, left: null, right: ent.room.id, isZone: true, stations };
+    den.walk = makeWalkGrid({ size: [DEN_W, d], items: stations }, (i) => i.size, () => ({}));
+    rooms.set(DEN, den); ent.left = DEN;
+    const zs = byCloseness(d, d * 0.55);
+    const z = zs.find((k) => free(ent.room.id, 0, k) && !den.walk.isBlockedCell(DEN_W - 1, k)) ?? zs[0] ?? 1;
+    links.push({ type: 'door', a: DEN, b: ent.room.id, cellA: { x: DEN_W - 1, z }, cellB: { x: 0, z } });
+
+    // ---- outside: one big walkable area (garden, sports yard, street) in front of and beside the building
+    const depth = Math.max(...floors.map((f) => f.depth));
+    const street = { z: depth + 7.5 };
+    const yard = { x1: -DEN_W - 4, x0: -DEN_W - 4 - 30 }; // the sports yard, left of the Game Den
+    const X0 = Math.floor(yard.x0 - 4), X1 = Math.ceil(xMax + 14), Z0 = -3, Z1 = Math.ceil(street.z + 6);
+    const W = X1 - X0, D = Z1 - Z0;
+    const blockers = [];
+    const block = (gx0, gz0, gx1, gz1) => { // a rectangle in building coordinates -> blocked cells
+      const x0 = Math.max(0, Math.floor(gx0 - X0)), z0 = Math.max(0, Math.floor(gz0 - Z0)), x1 = Math.min(W, Math.ceil(gx1 - X0)), z1 = Math.min(D, Math.ceil(gz1 - Z0));
+      if (x1 > x0 && z1 > z0) blockers.push({ x: x0, z: z0, size: [x1 - x0, z1 - z0] });
+    };
+    block(-DEN_W - 0.2, -0.2, floors[0].right + 0.2, floors[0].depth + 0.2);                 // the ground floor + Game Den
+    const deckEnd = stair.x - WALK_R - 0.25;
+    block(floors[0].right, -0.2, deckEnd + 0.2, Math.max(floors[0].depth, stair.z + 1.6) + 0.2); // the patio (balcony of the ground floor)
+    block(stair.x - 1.2, stair.z - 1.2, stair.x + 1.2, stair.z + 1.2);                         // spiral stairs
+    block(stair.x - 0.7, stair.z + 2.05, stair.x + 0.7, stair.z + 3.45);                       // elevator
+    out = { room: { id: OUT, name: 'Outside', size: [W, D], items: blockers }, floor: 0, index: -2, ox: X0, oz: Z0, y: 0, w: W, d: D, left: null, right: null, isZone: true, isOutside: true, street, yard, block };
+    rooms.set(OUT, out);
+    // the front door: from the Entrance's front cell to the path outside
+    const fx = Math.floor(ent.w / 2);
+    out.frontCell = { x: Math.floor(ent.ox + fx + 0.5 - X0), z: Math.floor(ent.oz + ent.d + 0.5 - Z0) };
+    links.push({ type: 'door', a: ent.room.id, b: OUT, cellA: { x: fx, z: ent.d - 1 }, cellB: out.frontCell, front: true });
+  }
+  /** call once everything outside is placed: makes the outside walk grid */
+  const finishOutside = () => { if (out) out.walk = makeWalkGrid(out.room, (i) => i.size, () => ({})); };
+  return { floors, rooms, links, stair, xMax, toGlobal, cellGlobal, roof, elevator, den, out, finishOutside };
 }
 
 /** What stands on the roof (cells of the roof grid). They block walking like furniture. */
@@ -211,7 +253,7 @@ export function buildOutside(layout, house) {
   const wood = '#b07d4f', woodDark = '#8a5a35', rail = '#f4efe6', metal = '#4a4a55';
 
   // --- garden: grass all around, a stone path to the front door of the entrance
-  const grass = new THREE.Mesh(new THREE.BoxGeometry(90, 0.3, 90), new THREE.MeshStandardMaterial({ color: '#8fc47a', roughness: 1 })); // own material: seasons recolour it
+  const grass = new THREE.Mesh(new THREE.BoxGeometry(170, 0.3, 120), new THREE.MeshStandardMaterial({ color: '#8fc47a', roughness: 1 })); // own material: seasons recolour it
   const bushes = [];
   grass.position.set(layout.xMax / 2, -0.36, 4); grass.receiveShadow = true; group.add(grass);
   const entrance = layout.rooms.get(floors[0]?.rooms[0]);
