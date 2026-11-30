@@ -8,6 +8,7 @@ import { thumbInto, thumbFor } from './thumbs.js';
 import { VIBES, HOUSE_TYPES, makeHouseDraft, makeRoom, arrangeRoom } from './templates.js';
 import { BLUEPRINTS, EXTRAS, MAIN_ROOMS, MAX_BEDROOMS, MAX_BATHROOMS, MAX_ROOMS, presetsFor, choicesOf, planRooms, summaryOf } from './presets.js';
 import { createAiRoom } from './aiRoom.js';
+import { openRoomTools, ROOM_TOOLS_CSS } from './roomTools.js';
 import { canEdit, currentRoom, uid } from '../core/store.js';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -47,6 +48,7 @@ export function initBuild(ctx) {
   ctx.provide('build.vibes', () => VIBES);
 
   injectBuildStyles();
+  document.head.append(h('style', {}, ROOM_TOOLS_CSS));
   const save = (house) => ctx.use('house.save')(house);
 
   // ---------- build mode ----------
@@ -261,6 +263,7 @@ export function initBuild(ctx) {
     const list = h('div', { class: 'list' }, ...s.house.rooms.map((r) => h('div', { class: 'row' },
       h('button', { class: 'row-main' + (r.id === s.roomId ? ' active' : ''), onclick: () => { ui.closePanel(); bus.emit('room:goto', { roomId: r.id }); } },
         h('span', { class: 'swatch', style: { background: r.theme.accent } }), r.name, h('small', {}, `${r.items.length} items`)),
+      editor ? h('button', { class: 'icon-btn', title: 'Colours and size', onclick: () => openRoomTools(ctx, r.id, { onBack: openRooms }) }, '🎨') : null,
       editor ? h('button', { class: 'icon-btn', title: 'Arrange the furniture nicely', onclick: () => arrangeNicely(r) }, '✨') : null,
       editor ? h('button', { class: 'icon-btn', title: 'Rename', onclick: () => renameRoom(r) }, '✎') : null,
       editor && s.house.rooms.length > 1 ? h('button', { class: 'icon-btn', title: 'Delete', onclick: () => deleteRoom(r) }, '🗑') : null)));

@@ -22,7 +22,7 @@ export const STYLES = ['cozy', 'pastel', 'modern', 'retro', 'nature', 'night'];
 /** What tapping an item DOES, in plain words (shown on the card as "✨ ..."). */
 export const ACTIVITY_WHAT = {
   connect4: 'Play Connect Four, live or turn by turn', tictactoe: 'Play Tic-Tac-Toe, live or turn by turn', draw: 'Draw & Guess with your people',
-  games: 'Opens the games menu', leaderboard: 'Scores, streaks and win records', movies: 'Pick a movie for movie night', portal: 'Opens a link you choose (a playlist, a stream, a game...)',
+  games: 'Opens the games menu', leaderboard: 'Scores, streaks and win records', movies: 'Pick a movie for movie night', portal: 'Opens a link you choose (a playlist, a stream, a game...)', music: 'Opens the 🎵 Music room: songs for the house and a dance party',
   notes: 'Shared notes and checklists', gallery: 'Your photo gallery with captions and "On this day"', links: 'Pinned links the house shares', calendar: 'Shared dates with a countdown',
   weather: 'The weather in each of your cities', travel: 'Plan trips together', trip: 'Find your next trip: ideas, flights and "fly to your partner"', wishlist: 'Wish list with secret gift claiming',
   nudge: 'Send a "thinking of you"', invite: 'Invite links and codes', chat: 'The house chat',
@@ -76,7 +76,7 @@ export const INFO = {
   trophy: ['fun', 'Leaderboards and win records. Humility not included.', ['modern', 'retro']],
   tv: ['fun', 'Movie night central. Pick something everyone agrees on.', ['modern', 'night']],
   portal: ['fun', 'A doorway to any website. Not Narnia. Probably.', ['night', 'modern']],
-  jukebox: ['fun', 'Link a song or playlist and set the whole mood.', ['retro', 'night']],
+  jukebox: ['fun', 'Opens the Music room: music for the house and a dance party.', ['retro', 'night']],
   piano: ['fun', 'Pure decoration, which is a mercy.', ['retro', 'cozy']],
   big_button: ['fun', 'One big button that opens a link. Press responsibly.', ['retro', 'night']],
   foosball: ['fun', 'Spin the rods, yell at the ball. A classic.', ['retro', 'night']],

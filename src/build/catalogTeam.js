@@ -92,15 +92,15 @@ export const TEAM = [
     for (let i = 0; i < 6; i++) box(g, 0.14, 0.8, 0.06, '#f4efe6', -0.8 + i * 0.32, 0, -0.35);
     box(g, 1.9, 0.08, 0.04, '#f4efe6', 0, 0.25, -0.31); box(g, 1.9, 0.08, 0.04, '#f4efe6', 0, 0.6, -0.31);
   }) },
-  { id: 'dj_booth', name: 'DJ booth', cat: 'Party', size: [2, 1], wall: true, activity: 'portal', build: G((g, t) => {
+  { id: 'dj_booth', name: 'DJ booth', cat: 'Party', size: [2, 1], wall: true, activity: 'music', build: G((g, t) => {
     box(g, 1.8, 0.9, 0.6, '#1b1b2f'); box(g, 1.7, 0.05, 0.02, '#ff4fd8', 0, 0.6, 0.31, { emissive: '#a0278a' });
     for (const x of [-0.45, 0.45]) { cyl(g, 0.22, 0.04, '#333', x, 0.9, 0, 16); cyl(g, 0.05, 0.05, '#ff4fd8', x, 0.94, 0, 8); }
     box(g, 0.3, 0.05, 0.3, '#444', 0, 0.9);
   }) },
-  { id: 'speaker', name: 'Big speaker', cat: 'Party', size: [1, 1], build: G((g, t) => {
+  { id: 'speaker', name: 'Big speaker', cat: 'Party', size: [1, 1], activity: 'music', build: G((g, t) => {
     box(g, 0.6, 1.2, 0.5, '#222'); cyl(g, 0.22, 0.04, '#555', 0, 0.35, 0.26, 14).rotation.x = Math.PI / 2; cyl(g, 0.12, 0.04, '#555', 0, 0.9, 0.26, 14).rotation.x = Math.PI / 2;
   }) },
-  { id: 'disco_ball', name: 'Disco ball', cat: 'Party', size: [1, 1], build: G((g, t) => {
+  { id: 'disco_ball', name: 'Disco ball', cat: 'Party', size: [1, 1], activity: 'music', build: G((g, t) => {
     cyl(g, 0.2, 0.05, '#333'); cyl(g, 0.02, 1.5, '#888', 0, 0.05); ball(g, 0.3, '#dfe7fd', 0, 1.85, 0, { metalness: 0.9, roughness: 0.15, emissive: '#7a54ff', emissiveIntensity: 0.25 });
   }) },
   { id: 'party_table', name: 'Cake + snacks table', cat: 'Party', size: [2, 1], build: G((g, t) => {

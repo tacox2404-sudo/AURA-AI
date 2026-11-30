@@ -53,7 +53,7 @@ export const MORE = [
   { id: 'board_games', name: 'Board game shelf', cat: 'Games', size: [1, 1], wall: true, activity: 'games', build: G((g, t) => {
     box(g, 0.9, 1.15, 0.38, t.wood); for (const [y, cols] of [[0.1, ['#ef476f', '#ffd166', '#06d6a0']], [0.5, ['#118ab2', '#8338ec', '#ff9f1c']], [0.9, ['#2ec4b6', '#e63946']]]) cols.forEach((c, i) => box(g, 0.24, 0.3, 0.3, c, -0.28 + i * 0.28, y, 0.04));
   }) },
-  { id: 'karaoke', name: 'Karaoke corner', cat: 'Fun', size: [1, 1], wall: true, activity: 'portal', build: G((g, t) => {
+  { id: 'karaoke', name: 'Karaoke corner', cat: 'Fun', size: [1, 1], wall: true, activity: 'music', build: G((g, t) => {
     box(g, 0.35, 1.0, 0.35, '#222', -0.3); box(g, 0.35, 1.0, 0.35, '#222', 0.3); cyl(g, 0.12, 0.05, '#555', -0.3, 0.7, 0.18, 12); cyl(g, 0.12, 0.05, '#555', 0.3, 0.7, 0.18, 12);
     box(g, 0.4, 0.25, 0.05, '#1d1d3a', 0, 0.8, -0.1, glow('#6c63ff')); cyl(g, 0.02, 0.35, '#adb5bd', 0, 0.05, 0.2); ball(g, 0.06, '#ff4d6d', 0, 0.42, 0.2);
   }) },

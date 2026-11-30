@@ -74,7 +74,7 @@ const BASE = [
     box(g, 0.15, 1.8, 0.2, '#6c4cff', -0.4); box(g, 0.15, 1.8, 0.2, '#6c4cff', 0.4); box(g, 0.95, 0.15, 0.2, '#6c4cff', 0, 1.8);
     box(g, 0.65, 1.65, 0.04, '#a98bff', 0, 0.1, 0, { emissive: '#7a54ff', transparent: true, opacity: 0.75 });
   }) },
-  { id: 'jukebox', name: 'Jukebox', cat: 'Fun', size: [1, 1], wall: true, activity: 'portal', build: G((g, t) => {
+  { id: 'jukebox', name: 'Jukebox', cat: 'Fun', size: [1, 1], wall: true, activity: 'music', build: G((g, t) => {
     box(g, 0.8, 1.2, 0.55, '#b3261e'); cyl(g, 0.4, 0.55, '#ffcf5c', 0, 1.2, 0, 12); box(g, 0.5, 0.3, 0.05, '#ffe9a8', 0, 0.75, 0.28, { emissive: '#c08a00' });
   }) },
   { id: 'bookshelf', name: 'Bookshelf', cat: 'Fun', size: [1, 1], wall: true, activity: 'notes', build: G((g, t) => {
