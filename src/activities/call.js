@@ -10,6 +10,8 @@
 //   and (optional) we also post it in the house chat.
 // Works in demo mode too (house state syncs between tabs).
 
+import { isOnline, onPeopleChange } from './together.js';
+
 export const CALL_KEY = 'house:video-call';
 const FRESH_MS = 3 * 60 * 60 * 1000; // a shared Meet link counts as "live" for 3 hours
 
@@ -50,6 +52,9 @@ export const CALL = {
       const root = h('div', { class: 'call' });
       api.load().then((v) => { state = v || {}; draw(); });
       api.onRemote((v) => { state = v || {}; draw(); });
+      // 🟢 online now / 💤 away next to each name, updated when people come and go
+      const status = (u) => (isOnline(api, u) ? ' 🟢' : ' 💤');
+      onPeopleChange(api, () => { if (!pasting && !editingFt) draw(); });
 
       function draw() {
         const people = others();
@@ -59,7 +64,8 @@ export const CALL = {
         if (!people.includes(who)) who = people[0];
         fill(root,
           people.length > 1 ? h('div', { class: 'row-btns' }, h('span', { class: 'muted' }, 'Call:'),
-            ...people.map((u) => h('button', { class: 'chip' + (u === who ? ' active' : ''), onclick: () => { who = u; editingFt = false; draw(); } }, api.nameOf(u)))) : null,
+            ...people.map((u) => h('button', { class: 'chip' + (u === who ? ' active' : ''), onclick: () => { who = u; editingFt = false; draw(); } }, api.nameOf(u) + status(u)))) : null,
+          h('p', { class: 'small muted' }, isOnline(api, who) ? `🟢 ${api.nameOf(who)} is in the house right now.` : `💤 ${api.nameOf(who)} is not in the house right now: a shared Meet link waits here for 3 hours, and it's in the chat too.`),
           liveCard(),
           facetimeCard(),
           meetCard(),

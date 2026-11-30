@@ -1,6 +1,7 @@
 // REAL-LIFE ACTIVITIES (owned by Activities): things that connect the game to life outside it.
 // gallery, calendar, wishlist, weather, movies, travel, links, notes, portal, chat, invite, nudge
 import './gallery.css';
+import { politeRedraw } from './together.js';
 
 // replaceChildren that skips null/false (so conditional children don't print "null")
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
@@ -8,14 +9,23 @@ const newId = () => Math.random().toString(36).slice(2, 9);
 const daysUntil = (date) => Math.ceil((new Date(date + 'T00:00:00') - new Date(new Date().toDateString())) / 864e5);
 const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : null);
 
-/** Small helper: a list stored in shared state, re-rendered on any change. */
+/** Small helper: a list stored in shared state, re-rendered on any change.
+ *  update(fn) shows the change at once, then saves it on top of the NEWEST saved list (so two
+ *  people adding at the same time both keep their items). Returns the saved list.
+ *  Changes from others wait while you are typing in a box (politeRedraw). */
 function sharedList(api, render) {
   let list = [];
   const root = api.h('div', {});
-  const update = async (fn) => { list = fn([...list]); draw(); await api.save(list); };
+  const update = async (fn) => {
+    list = fn([...list]); draw();
+    const saved = await api.update((latest) => fn([...(latest || [])]));
+    list = saved || []; draw();
+    return list;
+  };
   const draw = () => fill(root, render(list, update));
+  const redraw = politeRedraw(root, draw);
   api.load().then((v) => { list = v || []; draw(); });
-  api.onRemote((v) => { list = v || []; draw(); });
+  api.onRemote((v) => { list = v || []; redraw(); });
   draw();
   return root;
 }
@@ -52,9 +62,12 @@ export const LIFE = {
       let editing = false;
       const root = h('div', {});
       const draw = () => fill(root, draft ? draftForm() : viewing ? bigView() : grid());
-      const update = async (fn) => { photos = fn([...photos]); draw(); await api.save(photos); };
+      const redraw = politeRedraw(root, draw);
+      // show the change at once, then save it on top of the newest saved photos (two people adding at once both count)
+      const update = async (fn) => { photos = fn([...photos]); draw(); photos = (await api.update((latest) => fn([...(latest || [])]))) || []; if (!draft && !editing) draw(); };
       api.load().then((v) => { photos = v || []; draw(); });
-      api.onRemote((v) => { photos = v || []; draw(); });
+      // someone else changed the gallery: redraw, but never while I'm writing a caption
+      api.onRemote((v) => { photos = v || []; if (!draft && !editing) redraw(); });
 
       const MAX = 30;
       const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
@@ -200,7 +213,13 @@ export const LIFE = {
               // the owner never sees if a gift was claimed: surprises stay surprises
               owner !== me.id && it.claimedBy ? h('small', {}, it.claimedBy === me.id ? 'You are getting this' : `${api.nameOf(it.claimedBy)} is getting this`) : null),
             owner === me.id ? h('button', { class: 'icon-btn', onclick: () => update((l) => l.filter((x) => x.id !== it.id)) }, '🗑')
-              : !it.claimedBy ? h('button', { onclick: () => { update((l) => l.map((x) => (x.id === it.id ? { ...x, claimedBy: me.id } : x))); api.award(5, 'planned a gift'); } }, "I'll get it")
+              : !it.claimedBy ? h('button', { onclick: async () => {
+                // only claim it if nobody claimed it a moment before me
+                const saved = await update((l) => l.map((x) => (x.id === it.id && !x.claimedBy ? { ...x, claimedBy: me.id } : x)));
+                const now = saved.find((x) => x.id === it.id);
+                if (now?.claimedBy === me.id) api.award(5, 'planned a gift');
+                else if (now?.claimedBy) api.toast(`${api.nameOf(now.claimedBy)} is already getting this one`);
+              } }, "I'll get it")
               : it.claimedBy === me.id ? h('button', { onclick: () => update((l) => l.map((x) => (x.id === it.id ? { ...x, claimedBy: null } : x))) }, 'Undo') : null)))),
         !items.length ? h('p', { class: 'muted' }, 'Add things you would love. Others can secretly claim them as gifts.') : null,
         h('div', { class: 'card form' }, title, url, h('button', { class: 'primary', onclick: add }, 'Add to my wishes')));
@@ -281,15 +300,22 @@ export const LIFE = {
         fill(root, 
           h('button', { class: 'primary wide', onclick: () => api.open('trip', { key: 'house:trip-planner' }) }, '✨ Where should we go next? (ideas + Skyscanner)'),
           h('div', { class: 'card form' }, h('div', { class: 'grid2' }, f.from, f.to, f.depart, f.ret),
-            h('button', { class: 'primary', onclick: () => { for (const k in f) plan[k] = f[k].value; api.save(plan); draw(); api.award(3, 'planned a trip'); } }, 'Save trip')),
+            h('button', { class: 'primary', onclick: () => { const fields = {}; for (const k in f) fields[k] = f[k].value; change((p) => Object.assign(p, fields)); api.award(3, 'planned a trip'); } }, 'Save trip')),
           plan.to ? h('div', { class: 'card' }, h('h4', {}, `Trip to ${plan.to}`), plan.depart ? h('p', {}, `⏳ ${daysUntil(plan.depart)} days to go`) : null,
             h('div', { class: 'row-btns' }, ...smart(plan).map(([l, u]) => h('a', { class: 'btn', href: u, target: '_blank', rel: 'noopener' }, l)))) : null,
           h('div', { class: 'card' }, h('h4', {}, 'Checklist'),
-            ...plan.checklist.map((c, i) => h('label', { class: 'check' + (c.done ? ' done' : '') }, h('input', { type: 'checkbox', checked: c.done, onchange: () => { plan.checklist[i].done = !c.done; api.save(plan); draw(); } }), c.text)),
-            h('div', { class: 'chat-input' }, item, h('button', { onclick: () => { if (!item.value.trim()) return; plan.checklist.push({ text: item.value.trim(), done: false }); api.save(plan); draw(); } }, 'Add'))));
+            ...plan.checklist.map((c, i) => h('label', { class: 'check' + (c.done ? ' done' : '') }, h('input', { type: 'checkbox', checked: c.done, onchange: () => change((p) => { const x = p.checklist.find((y) => y.text === c.text); if (x) x.done = !c.done; }) }), c.text)),
+            h('div', { class: 'chat-input' }, item, h('button', { onclick: () => { const text = item.value.trim(); if (!text) return; change((p) => { p.checklist.push({ text, done: false }); }); } }, 'Add'))));
       };
+      // change(fn): fn edits a copy of the plan; it runs on the plan on screen (instant) and on the newest saved one
+      const copy = (v) => ({ checklist: [], ...JSON.parse(JSON.stringify(v || {})) });
+      const change = async (fn) => {
+        const mine = copy(plan); fn(mine); plan = mine; draw();
+        plan = copy(await api.update((latest) => { const p = copy(latest); fn(p); return p; })); draw();
+      };
+      const redraw = politeRedraw(root, draw);
       api.load().then((v) => { if (v) plan = { checklist: [], ...v }; draw(); });
-      api.onRemote((v) => { plan = { checklist: [], ...v }; draw(); });
+      api.onRemote((v) => { plan = { checklist: [], ...v }; redraw(); });
       draw();
       return root;
     },

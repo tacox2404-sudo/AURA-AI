@@ -6,6 +6,7 @@
 
 import './games.css';
 import { MINIGAME_LIST } from './minigames.js';
+import { dot, followOpponent, newer, awayCard, giveUpButton, safeNewGame } from './seats.js';
 
 // replaceChildren that skips null/false (so conditional children don't print "null")
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
@@ -24,7 +25,12 @@ function turnGame(api, { name, pieces, newBoard, render, applyMove, lineOf, botM
   const fresh = (players, starter = 0) => ({ board: newBoard(), players, turn: starter, starter, winner: null, draw: false, last: null, line: null, moves: 0, startedAt: Date.now() });
   const isOver = (s) => !!(s && (s.winner || s.draw));
 
-  async function commit(next) {
+  /** base = the board my move was made on: if the saved game changed since, my move is dropped. */
+  async function commit(next, base) {
+    if (base) {
+      const n = await newer(api, base);
+      if (n) { st = n; draw(); maybeBot(); return api.toast('The board changed just before your move. Have a look and try again.'); }
+    }
     st = next; draw();
     await api.save(st);
     if (isOver(st)) {
@@ -66,7 +72,7 @@ function turnGame(api, { name, pieces, newBoard, render, applyMove, lineOf, botM
     const next = play(m, seat);
     if (!next) return;
     if (!who) next.players[seat] = me.id; // first move from a new person: they take the open seat
-    commit(next);
+    commit(next, st);
   }
 
   /** Same players again; whoever went second last time goes first now. */
@@ -75,7 +81,8 @@ function turnGame(api, { name, pieces, newBoard, render, applyMove, lineOf, botM
     commit(fresh([...st.players], starter));
   }
 
-  const label = (p) => (p === 'bot' ? '🤖 Bot' : p === me.id ? 'You' : p ? api.nameOf(p) : 'Open seat');
+  const label = (p) => (p === 'bot' ? '🤖 Bot' : p === me.id ? 'You' : p ? api.nameOf(p) + dot(api, p) : 'Open seat');
+  followOpponent(api, () => st, () => draw());
 
   /** The two players with their piece; the one whose turn it is glows. */
   function players() {
@@ -115,10 +122,12 @@ function turnGame(api, { name, pieces, newBoard, render, applyMove, lineOf, botM
       banner(),
       players(),
       render(st, move, fx),
+      awayCard(api, st, name),
       h('div', { class: 'row-btns' },
         over ? h('button', { class: 'primary gm-rematch', onclick: rematch }, '🔁 Rematch') : null,
-        h('button', { class: over ? '' : 'primary', onclick: () => commit(fresh([me.id, null])) }, 'New game'),
-        h('button', { onclick: () => commit(fresh([me.id, 'bot'])) }, 'Practise vs bot')));
+        h('button', { class: over ? '' : 'primary', onclick: () => safeNewGame(api, st, () => commit(fresh([me.id, null]))) }, 'New game'),
+        h('button', { onclick: () => safeNewGame(api, st, () => commit(fresh([me.id, 'bot']))) }, 'Practise vs bot'),
+        giveUpButton(api, st, (winner) => commit({ ...st, winner }, st))));
   }
 
   api.load().then((saved) => { st = saved; draw(); maybeBot(); });
@@ -186,6 +195,15 @@ function drawGame(api) {
     await api.save(st); api.toast('Drawing saved. Friends can guess now or later!'); render();
   }
   async function guess(text) {
+    if (!text.trim()) return;
+    // read the newest round first, so guesses made at the same moment all count
+    const latest = await api.load().catch(() => null);
+    if (latest) {
+      const sameRound = latest.word === st.word && latest.at === st.at;
+      st = latest;
+      if (!sameRound) { render(); return api.toast('A new round started: have a look!'); }
+      if (st.solvedBy) { render(); return api.toast(`${api.nameOf(st.solvedBy)} guessed it first!`); }
+    }
     const word = dec(st.word);
     const ok = text.trim().toLowerCase() === word.toLowerCase();
     st = { ...st, guesses: [...st.guesses, { by: me.id, text, ok }].slice(-20), solvedBy: ok ? me.id : st.solvedBy };

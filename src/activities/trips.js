@@ -148,6 +148,8 @@ export function suggest({ period = 'anytime', vibe = 'any', budget = 2, fromCity
     .sort((a, b) => b.score - a.score);
 }
 
+import { politeRedraw } from './together.js';
+
 export const TRIPS = {
   trip: {
     title: 'Where should we go next?', icon: '✈️', wide: true,
@@ -173,12 +175,19 @@ export const TRIPS = {
         if (uid === house().ownerId) return c[0] || '';
         return c[1] || '';
       };
-      const save = () => api.save(plan, KEY);
-      const setCity = (uid, value) => { plan.cities = { ...plan.cities, [uid]: value.trim() }; save(); draw(); };
+      // change(fn): fn edits the plan, on my screen at once and then on the NEWEST saved plan
+      // (so two people tapping 🤍 or saving a city at the same time both count)
+      const blank = () => ({ period: 'summer', vibe: 'any', budget: 2, cities: {}, hearts: {} });
+      const change = (fn) => {
+        fn(plan); draw();
+        api.update((latest) => { const p = { ...blank(), ...JSON.parse(JSON.stringify(latest || {})) }; fn(p); return p; }, KEY)
+          .then((v) => { if (v) { plan = { ...blank(), ...v }; draw(); } });
+      };
+      const setCity = (uid, value) => change((p) => { p.cities = { ...p.cities, [uid]: value.trim() }; });
 
       // A row of tap-able chips (wraps on phones)
       const chips = (list, value, onPick) => h('div', { class: 'trip-chips' },
-        ...list.map((o) => h('button', { class: 'chip' + (o.id === value ? ' active' : ''), onclick: () => { onPick(o.id); page = 0; save(); draw(); } }, o.label)));
+        ...list.map((o) => h('button', { class: 'chip' + (o.id === value ? ' active' : ''), onclick: () => { page = 0; change((p) => onPick(o.id, p)); } }, o.label)));
 
       const cityInput = (uid, placeholder) => {
         const input = h('input', { placeholder, value: cityOf(uid), list: 'trip-cities' });
@@ -197,10 +206,11 @@ export const TRIPS = {
           h('div', { class: 'row-btns' },
             h('a', { class: 'btn primary', href: skyscannerLink(cityOf(meId), d.code, plan.period), target: '_blank', rel: 'noopener', onclick: () => api.award(2, 'looked at flights') }, '✈️ Skyscanner'),
             h('button', { onclick: () => {
-              const now = mine ? hearts.filter((u) => u !== meId) : [...hearts, meId];
-              plan.hearts = { ...plan.hearts, [d.code]: now };
-              if (!mine && now.length >= 2) { api.toast(`💞 You both love ${d.name}!`); api.award(5, 'matched a trip'); }
-              save(); draw();
+              if (!mine && hearts.filter((u) => u !== meId).length >= 1) { api.toast(`💞 You both love ${d.name}!`); api.award(5, 'matched a trip'); }
+              change((p) => {
+                const hs = (p.hearts[d.code] || []).filter((u) => u !== meId);
+                p.hearts = { ...p.hearts, [d.code]: mine ? hs : [...hs, meId] };
+              });
             } }, mine ? '💖 Loved' : '🤍 Love it'),
             h('button', { class: 'icon-btn', title: 'Share in chat', onclick: () => {
               const when = PERIODS.find((p) => p.id === plan.period)?.label || '';
@@ -239,9 +249,9 @@ export const TRIPS = {
           closeTheDistance(),
           h('div', { class: 'card' },
             h('h4', {}, '🗺️ Plan our next trip'),
-            h('div', { class: 'opt-label small' }, 'When?'), chips(PERIODS, plan.period, (v) => { plan.period = v; }),
-            h('div', { class: 'opt-label small' }, 'What vibe?'), chips(VIBES, plan.vibe, (v) => { plan.vibe = v; }),
-            h('div', { class: 'opt-label small' }, 'Budget?'), chips(BUDGETS, plan.budget, (v) => { plan.budget = v; })),
+            h('div', { class: 'opt-label small' }, 'When?'), chips(PERIODS, plan.period, (v, p) => { p.period = v; }),
+            h('div', { class: 'opt-label small' }, 'What vibe?'), chips(VIBES, plan.vibe, (v, p) => { p.vibe = v; }),
+            h('div', { class: 'opt-label small' }, 'Budget?'), chips(BUDGETS, plan.budget, (v, p) => { p.budget = v; })),
           h('h4', {}, page === 0 ? '✨ Our best picks for you' : '✨ More ideas'),
           ...shown.map(idea),
           h('div', { class: 'row-btns' }, h('button', { onclick: () => { page = (page + 1) % Math.ceil(ideas.length / 3); draw(); } }, '🔀 Other ideas')),
@@ -256,7 +266,8 @@ export const TRIPS = {
       }
 
       api.load(KEY).then((v) => { if (v) plan = { ...plan, ...v }; draw(); });
-      api.onRemote((v) => { plan = { ...plan, ...v }; draw(); }, KEY);
+      const redraw = politeRedraw(root, () => draw()); // someone else's change waits while I type a city
+      api.onRemote((v) => { plan = { ...plan, ...v }; redraw(); }, KEY);
       draw();
       return root;
     },

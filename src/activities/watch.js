@@ -10,6 +10,7 @@
 
 import { PARTY_KEY, setPartyMovie } from './party.js';
 import { outLinks } from './links.js';
+import { politeRedraw } from './together.js';
 
 const KEY = 'house:watch-next';
 
@@ -171,12 +172,19 @@ export const WATCH = {
       const root = h('div', { class: 'trip watch' });
       outLinks(root, api); // links that open a new tab still work where new tabs are blocked
       const meId = api.me.id;
-      const save = () => api.save(plan, KEY);
+      // change(fn): fn edits the plan. It runs on my screen at once, then on the NEWEST saved plan,
+      // so two people tapping 🤍 at the same time both keep their pick.
+      const blank = () => ({ genres: [], time: 'mid', services: [], hearts: {}, watched: [] });
+      const change = (fn) => {
+        fn(plan); draw();
+        api.update((latest) => { const p = { ...blank(), ...JSON.parse(JSON.stringify(latest || {})) }; fn(p); return p; }, KEY)
+          .then((v) => { if (v) { plan = { ...blank(), ...v }; draw(); } });
+      };
       const names = (uids) => uids.map((u) => (u === meId ? 'You' : api.nameOf(u))).join(' + ');
 
       // A row of chips. multi = several can be on at once (genres, services).
       const chips = (list, isOn, onTap) => h('div', { class: 'trip-chips' },
-        ...list.map((o) => h('button', { class: 'chip' + (isOn(o.id) ? ' active' : ''), onclick: () => { onTap(o.id); page = 0; save(); draw(); } }, o.label)));
+        ...list.map((o) => h('button', { class: 'chip' + (isOn(o.id) ? ' active' : ''), onclick: () => { page = 0; change((p) => onTap(o.id, p)); } }, o.label)));
       const toggle = (arr, id) => (arr.includes(id) ? arr.filter((x) => x !== id) : [...arr, id]);
 
       // Little coloured badges: "Netflix · Disney+"
@@ -206,10 +214,11 @@ export const WATCH = {
           h('div', { class: 'row-btns' },
             h('a', { class: 'btn primary', href: main.search(m.title), target: '_blank', rel: 'noopener', onclick: () => api.award(2, 'picked a movie') }, `▶ ${main.label}`),
             h('button', { onclick: () => {
-              const now = mine ? hearts.filter((u) => u !== meId) : [...hearts, meId];
-              plan.hearts = { ...plan.hearts, [m.id]: now };
-              if (!mine && now.length >= 2) { api.toast(`💞 You both want to watch ${m.title}!`); api.award(5, 'matched a movie'); }
-              save(); draw();
+              if (!mine && hearts.filter((u) => u !== meId).length >= 1) { api.toast(`💞 You both want to watch ${m.title}!`); api.award(5, 'matched a movie'); }
+              change((p) => {
+                const hs = (p.hearts[m.id] || []).filter((u) => u !== meId);
+                p.hearts = { ...p.hearts, [m.id]: mine ? hs : [...hs, meId] };
+              });
             } }, mine ? '🍿 Want it' : '🤍 Want it'),
             h('button', { class: 'icon-btn', title: 'Share in chat', onclick: () => {
               api.ctx.use('chat.send')(`🎬 What about "${m.title}" (${hm(m.min)}, ${main.label})? ${m.why}`);
@@ -219,10 +228,8 @@ export const WATCH = {
           h('div', { class: 'row-btns' },
             h('a', { class: 'btn small', href: whereLink(m), target: '_blank', rel: 'noopener' }, '🔎 Where is it in my country?'),
             h('button', { class: 'small', onclick: () => {
-              plan.watched = [...(plan.watched || []), m.id];
-              plan.hearts = { ...plan.hearts, [m.id]: [] };
               api.toast(`✓ ${m.title} marked as watched`); api.award(3, 'movie night');
-              save(); draw();
+              change((p) => { p.watched = [...new Set([...(p.watched || []), m.id])]; p.hearts = { ...p.hearts, [m.id]: [] }; });
             } }, '✓ We watched it')));
       }
 
@@ -243,12 +250,12 @@ export const WATCH = {
             h('h4', {}, '🍿 Movie night: what do we feel like?'),
             h('div', { class: 'opt-label small' }, 'Genres (pick one or more)'),
             chips([{ id: '*', label: '✨ Anything' }, ...GENRES], (id) => (id === '*' ? !plan.genres.length : plan.genres.includes(id)),
-              (id) => { plan.genres = id === '*' ? [] : toggle(plan.genres, id); }),
+              (id, p) => { p.genres = id === '*' ? [] : toggle(p.genres, id); }),
             h('div', { class: 'opt-label small' }, 'How much time do we have?'),
-            chips(TIMES, (id) => id === plan.time, (id) => { plan.time = id; }),
+            chips(TIMES, (id) => id === plan.time, (id, p) => { p.time = id; }),
             h('div', { class: 'opt-label small' }, 'What do we have? (optional)'),
             chips(Object.entries(SERVICES).filter(([id]) => id !== 'rent').map(([id, s]) => ({ id, label: s.label })),
-              (id) => plan.services.includes(id), (id) => { plan.services = toggle(plan.services, id); })),
+              (id) => plan.services.includes(id), (id, p) => { p.services = toggle(p.services, id); })),
           !list.length ? h('p', { class: 'muted' }, 'You have watched everything that fits! Try more time, or un-watch something below.') : null,
           noGenreHit ? h('p', { class: 'small muted' }, 'Nothing fits all of that, so here are other ideas that fit your time.') : null,
           shown.length ? h('h4', {}, page === 0 ? '🎬 Tonight we watch...' : '🎬 Or maybe...') : null,
@@ -264,14 +271,15 @@ export const WATCH = {
           watched.length ? h('details', { class: 'card' }, h('summary', { class: 'small' }, `✓ Already watched (${watched.length})`),
             ...watched.map((m) => h('div', { class: 'row' },
               h('span', { class: 'row-main done' }, m.title),
-              h('button', { class: 'small', onclick: () => { plan.watched = plan.watched.filter((x) => x !== m.id); save(); draw(); } }, 'Un-watch')))) : null,
+              h('button', { class: 'small', onclick: () => change((p) => { p.watched = (p.watched || []).filter((x) => x !== m.id); }) }, 'Un-watch')))) : null,
           h('p', { class: 'muted small' }, 'Where a movie streams changes by country and over time. Tap 🔎 to check yours. Links open in a new tab.'));
       }
 
       api.load(KEY).then((v) => { if (v) plan = { ...plan, ...v }; draw(); });
-      api.onRemote((v) => { plan = { ...plan, ...v }; draw(); }, KEY);
+      const redraw = politeRedraw(root, () => draw());
+      api.onRemote((v) => { plan = { ...plan, ...v }; redraw(); }, KEY);
       api.load(PARTY_KEY).then((v) => { party = v; draw(); });
-      api.onRemote((v) => { party = v; draw(); }, PARTY_KEY);
+      api.onRemote((v) => { party = v; redraw(); }, PARTY_KEY);
       draw();
       return root;
     },

@@ -7,6 +7,10 @@
 //
 // Seats work like Connect Four: whoever starts takes seat 1, the first OTHER person to
 // move takes seat 2. Alone? "Practise vs bot".
+// Fair play (seats.js): before a move is saved we check nobody moved first, players show 🟢 / 💤,
+// "💤 away" + 👋 Remind them, 🏳️ Give up, and New game asks before ending a game in progress.
+
+import { dot, followOpponent, newer, awayCard, giveUpButton, safeNewGame } from './seats.js';
 
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
 
@@ -51,7 +55,13 @@ export function duel(api, spec) {
   const fresh = (players, starter = 0) => ({ g: spec.setup(), players, turn: starter, starter, winner: null, draw: false, note: '', moves: 0, startedAt: Date.now() });
   const isOver = (s) => !!(s && (s.winner || s.draw));
 
-  async function commit(next) {
+  /** Save a new game state. base = the state my move was made on: if the saved game changed
+   *  since (the other player moved first, or someone started a new game), my move is dropped. */
+  async function commit(next, base) {
+    if (base) {
+      const n = await newer(api, base);
+      if (n) { st = n; for (const k of Object.keys(ui)) delete ui[k]; draw(); maybeBot(); return api.toast('The board changed just before your move. Have a look and try again.'); }
+    }
     st = next; for (const k of Object.keys(ui)) delete ui[k];
     draw();
     await api.save(st);
@@ -100,12 +110,14 @@ export function duel(api, spec) {
     const next = play(m, seat);
     if (!next) return false;
     if (!who) next.players[seat] = me.id; // a new person's first move: they take the open seat
-    commit(next);
+    commit(next, st);
     return true;
   }
 
   const rematch = () => commit(fresh([...st.players], 1 - (st.starter ?? 0)));
-  const label = (p) => (p === 'bot' ? '🤖 Bot' : p === me.id ? 'You' : p ? api.nameOf(p) : 'Open seat');
+  const label = (p) => (p === 'bot' ? '🤖 Bot' : p === me.id ? 'You' : p ? api.nameOf(p) + dot(api, p) : 'Open seat');
+  const giveUp = (winner) => commit({ ...st, winner, note: `${api.nameOf(me.id)} gave up` }, st);
+  followOpponent(api, () => st, () => draw());
 
   function banner() {
     if (st.winner) return h('div', { class: 'game-status gm-banner done' }, st.winner === me.id ? '🏆 You win!' : `🏆 ${label(st.winner)} wins!`);
@@ -134,11 +146,13 @@ export function duel(api, spec) {
       banner(),
       playersRow(h, st, spec.pieces, label, over ? -1 : st.turn),
       spec.render({ g: st.g, st, seat: mySeat(), myTurn: canMoveNow(), move, ui, redraw: draw, h, toast: api.toast }),
+      awayCard(api, st, spec.name),
       spec.rules ? h('p', { class: 'muted small mg-rules' }, spec.rules) : null,
       h('div', { class: 'row-btns' },
         over ? h('button', { class: 'primary gm-rematch', onclick: rematch }, '🔁 Rematch') : null,
-        h('button', { class: over ? '' : 'primary', onclick: () => commit(fresh([me.id, null])) }, 'New game'),
-        h('button', { onclick: () => commit(fresh([me.id, 'bot'])) }, 'Practise vs bot')));
+        h('button', { class: over ? '' : 'primary', onclick: () => safeNewGame(api, st, () => commit(fresh([me.id, null]))) }, 'New game'),
+        h('button', { onclick: () => safeNewGame(api, st, () => commit(fresh([me.id, 'bot']))) }, 'Practise vs bot'),
+        giveUpButton(api, st, giveUp)));
   }
 
   api.load().then((saved) => { st = saved; draw(); maybeBot(); });
@@ -164,8 +178,9 @@ export function scoreDuel(api, spec) {
   const root = h('div', { class: 'game mg' });
   const unit = spec.unit || 'points';
   const fresh = (players) => ({ players, scores: [null, null], winner: null, draw: false, startedAt: Date.now() });
-  const label = (p) => (p === 'bot' ? '🤖 Bot' : p === me.id ? 'You' : p ? api.nameOf(p) : 'Open seat');
+  const label = (p) => (p === 'bot' ? '🤖 Bot' : p === me.id ? 'You' : p ? api.nameOf(p) + dot(api, p) : 'Open seat');
   const isOver = (s) => !!(s && (s.winner || s.draw));
+  followOpponent(api, () => st, () => draw());
 
   function mySeat() {
     if (!st) return null;
@@ -197,11 +212,17 @@ export function scoreDuel(api, spec) {
     const seat = mySeat();
     if (seat == null) return api.toast('Both seats are taken');
     playing = true;
-    const round = spec.play(h, (score) => {
+    const round = spec.play(h, async (score) => {
       playing = false;
-      const next = { ...st, players: [...st.players], scores: [...st.scores] };
-      next.players[seat] = me.id;
-      next.scores[seat] = score;
+      // the other player may have played their round at the same time: add my score to the NEWEST game
+      const base = (await api.load().catch(() => null)) || st;
+      if (base.startedAt !== st.startedAt) api.toast('A new game started while you played: your score goes there.');
+      let s = base.players.indexOf(me.id);
+      if (s < 0) s = base.players.indexOf(null);
+      if (s < 0 || base.scores[s] != null || isOver(base)) { st = base; draw(); return api.toast(`You scored ${score} ${unit}, but ${s < 0 ? 'both seats got taken' : 'this round was already played'} meanwhile.`); }
+      const next = { ...base, players: [...base.players], scores: [...base.scores] };
+      next.players[s] = me.id;
+      next.scores[s] = score;
       api.toast(`You scored ${score} ${unit}!`);
       commit(next);
     });
@@ -241,8 +262,9 @@ export function scoreDuel(api, spec) {
       h('div', { class: 'row-btns' },
         canPlay ? h('button', { class: 'primary gm-rematch', onclick: playRound }, '▶️ Play my round') : null,
         over ? h('button', { class: 'primary gm-rematch', onclick: () => start([...st.players]) }, '🔁 Rematch') : null,
-        h('button', { onclick: () => start([me.id, null]) }, 'New game'),
-        h('button', { onclick: () => start([me.id, 'bot']) }, 'Practise vs bot')));
+        h('button', { onclick: () => safeNewGame(api, st, () => start([me.id, null])) }, 'New game'),
+        h('button', { onclick: () => safeNewGame(api, st, () => start([me.id, 'bot'])) }, 'Practise vs bot')),
+      awayCard(api, st, spec.name));
   }
 
   api.load().then((saved) => { st = saved; draw(); });
