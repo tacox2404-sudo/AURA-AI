@@ -12,18 +12,19 @@ import { MINIGAMES } from './minigames.js';
 import './trips.css';
 import { WATCH } from './watch.js';
 import './watch.css';
+import { PARTY, PARTY_KEY } from './party.js';
 import { CALL, CALL_KEY } from './call.js';
 import './call.css';
 import { initMusic, MUSIC_KEY } from './music.js';
 import './music.css';
 
-export const REGISTRY = { ...GAMES, ...MINIGAMES, ...LIFE, ...TRIPS, ...WATCH, ...CALL };
+export const REGISTRY = { ...GAMES, ...MINIGAMES, ...LIFE, ...TRIPS, ...WATCH, ...PARTY, ...CALL };
 
 export function initActivities(ctx) {
   const { bus, store, backend, ui } = ctx;
 
   // 🎵 Music room: default music for each moment, your own songs, dance together (music.js)
-  const momentOf = (id) => (id === 'call' ? 'call' : GAMES[id] || MINIGAMES[id] ? 'game' : ['gallery', 'calendar', 'notes', 'wishlist'].includes(id) ? 'memories' : null);
+  const momentOf = (id) => (id === 'call' || id === 'party' ? 'call' : GAMES[id] || MINIGAMES[id] ? 'game' : ['gallery', 'calendar', 'notes', 'wishlist'].includes(id) ? 'memories' : null);
   const music = initMusic(ctx, { momentOf });
   REGISTRY.music = { title: 'Music room', icon: '🎵', open: (api) => music.panel(api) };
 
@@ -34,9 +35,12 @@ export function initActivities(ctx) {
     // Someone shared a Google Meet link: tell everyone else, even if the call panel is closed
     const m = e.key === CALL_KEY && e.value?.meet;
     if (m && m.by !== store.get().me?.id) ui.toast(`📞 ${store.get().house?.members?.[m.by]?.name || 'Someone'} wants to video call! Tap ⋯ More → 📞 Call`, 6000);
+    // Someone started a watch party: invite everyone else, even if the movie panel is closed
+    const p = e.key === PARTY_KEY && e.value?.on && e.value.act === 'start' && e.value;
+    if (p && p.by !== store.get().me?.id) ui.toast(`🎉 ${store.get().house?.members?.[p.by]?.name || 'Someone'} started a watch party: "${p.title}". Tap ⋯ More → 🎬 Watch to join`, 7000);
   });
   const liveHandlers = new Map(); // type -> Set
-  for (const t of ['draw']) bus.on(`live:${t}`, (e) => { for (const fn of liveHandlers.get(t) || []) fn(e); });
+  for (const t of ['draw', 'watch']) bus.on(`live:${t}`, (e) => { for (const fn of liveHandlers.get(t) || []) fn(e); });
 
   /** The API every activity receives. Keep it stable: it's the activities' contract. */
   function makeApi({ id, item, room, key }) {

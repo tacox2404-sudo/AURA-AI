@@ -6,6 +6,9 @@
 // "Where is it in my country?" button (a Google search that shows local platforms).
 // Tap 🍿 on movies you want to see: when two people pick the same one, it's a match.
 // Everything is saved under one house-wide key, so everyone in the house sees the same picks.
+// 🎉 Watch together starts a watch party for that movie (party.js): everyone watches at the same time.
+
+import { PARTY_KEY, setPartyMovie } from './party.js';
 
 const KEY = 'house:watch-next';
 
@@ -179,6 +182,14 @@ export const WATCH = {
         ...m.on.map((s) => h('a', { class: 'watch-badge', style: `background:${SERVICES[s].color}`, href: SERVICES[s].search(m.title), target: '_blank', rel: 'noopener' }, SERVICES[s].label)),
         m.note ? h('small', { class: 'muted' }, ` (${m.note})`) : null);
 
+      // 🎉 open the watch party for this movie (the party panel asks HOW we watch it)
+      let party = null; // the house's watch party, if one is on
+      function watchTogether(m) {
+        const s = m ? SERVICES[m.on[0]] : null;
+        setPartyMovie(m ? { title: m.title, services: s && m.on[0] !== 'rent' ? [{ label: s.label, url: s.search(m.title) }] : [] } : null);
+        api.open('party', { key: PARTY_KEY });
+      }
+
       function card(m, big) {
         const hearts = plan.hearts?.[m.id] || [];
         const mine = hearts.includes(meId);
@@ -202,6 +213,7 @@ export const WATCH = {
               api.ctx.use('chat.send')(`🎬 What about "${m.title}" (${hm(m.min)}, ${main.label})? ${m.why}`);
               api.toast('Shared in the house chat');
             } }, '💬')),
+          h('button', { class: 'primary party-btn', onclick: () => watchTogether(m) }, '🎉 Watch together (synced)'),
           h('div', { class: 'row-btns' },
             h('a', { class: 'btn small', href: whereLink(m), target: '_blank', rel: 'noopener' }, '🔎 Where is it in my country?'),
             h('button', { class: 'small', onclick: () => {
@@ -221,6 +233,10 @@ export const WATCH = {
         const watched = MOVIES.filter((m) => (plan.watched || []).includes(m.id));
         const noGenreHit = plan.genres.length && list.length && !list[0].hits;
         fill(root,
+          party?.on
+            ? h('div', { class: 'card party-banner' }, h('b', {}, `🎉 Watch party on: ${party.title}`),
+              h('button', { class: 'primary', onclick: () => api.open('party', { key: PARTY_KEY }) }, 'Join'))
+            : h('div', { class: 'row-btns' }, h('button', { onclick: () => watchTogether(null) }, '🎉 Start a watch party (any movie or video)')),
           h('div', { class: 'card' },
             h('h4', {}, '🍿 Movie night: what do we feel like?'),
             h('div', { class: 'opt-label small' }, 'Genres (pick one or more)'),
@@ -252,6 +268,8 @@ export const WATCH = {
 
       api.load(KEY).then((v) => { if (v) plan = { ...plan, ...v }; draw(); });
       api.onRemote((v) => { plan = { ...plan, ...v }; draw(); }, KEY);
+      api.load(PARTY_KEY).then((v) => { party = v; draw(); });
+      api.onRemote((v) => { party = v; draw(); }, PARTY_KEY);
       draw();
       return root;
     },

@@ -21,7 +21,7 @@ House = {
   cities: string[],          // for weather + clocks
   friendsCanVisit?: boolean, // owner switch (default off): accepted friends of the owner may join as guests
 }
-Room = { id, name, vibe, theme: { floor, wall, accent, wood }, size: [w, d], items: Item[] }
+Room = { id, name, vibe, theme: { floor, wall, accent, wood }, size: [w, d], items: Item[] }  // theme, vibe and size can be changed by Building's 🎨 room tools at any time (size 5..14 per side, items always stay inside)
 Item = { id, kind /* catalog id */, x, z /* grid cell */, rot /* 0-3 */, color? /* '#rrggbb', replaces the room accent on this item (Build 🎨) */, activity?, data?: { url?, label?, key? } }
 
 Presence = { userId, name, avatar, roomId, x, z, sit?: 0 | 1, sy?: number /* seat height */, ry?: number /* facing, radians */ }
@@ -68,6 +68,9 @@ World also keeps `yard:best` = `{ football: { score, name }, golf: { strokes, na
 
 Activities keeps `house:music` = `{ now: songId | null, songs: [{ id, by, service: 'spotify' | 'apple' | 'youtube', url, embed, title, at }], people: { [userId]: service } }`
 (the Music room: the song on for the whole house, the house playlist, which music app each person uses). It reads World's `party:<roomId>` to play disco music during a party.
+Activities also keeps `house:watch-party` = `{ on, id, title, kind: 'stream' | 'youtube' | 'file' | 'link', service?, videoId?, url?, fileName?, by, playing, pos, at, sentAt, act, actBy }`
+(the watch party: everyone watches the same movie at the same time; "the movie was at `pos` seconds at time `at`"), and sends the live event
+`watch` (`{ key, act: 'react', emoji }` floating emoji, `{ act: 'hello' | 'here' | 'bye' }` who has the party open).
 
 ## Services (`ctx.use(name)(...)`)
 
