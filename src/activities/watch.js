@@ -9,6 +9,7 @@
 // 🎉 Watch together starts a watch party for that movie (party.js): everyone watches at the same time.
 
 import { PARTY_KEY, setPartyMovie } from './party.js';
+import { outLinks } from './links.js';
 
 const KEY = 'house:watch-next';
 
@@ -168,6 +169,7 @@ export const WATCH = {
       let plan = { genres: [], time: 'mid', services: [], hearts: {}, watched: [] };
       let page = 0; // "Something else" shows the next 3
       const root = h('div', { class: 'trip watch' });
+      outLinks(root, api); // links that open a new tab still work where new tabs are blocked
       const meId = api.me.id;
       const save = () => api.save(plan, KEY);
       const names = (uids) => uids.map((u) => (u === meId ? 'You' : api.nameOf(u))).join(' + ');
