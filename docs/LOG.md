@@ -85,5 +85,7 @@ Newest at the bottom. 2-4 lines per session: date, area, what changed, what's ne
   Next: try a YouTube party on two real phones; maybe a small "watching together" sofa scene with World.
 - 2026-11-30 · build · Build Studio phase 3, Building side (src/build/roomTools.js): 🎨 button per room in the Rooms panel with Vibe (one tap sets all colours), Walls, Floor and Accent swatches, and Width/Depth −/+ (5 to 14 cells). Shrinking never loses furniture: it offers to re-arrange so everything fits, or says no. Issue #68: jukebox, karaoke, DJ booth, speaker and disco ball now open the 🎵 Music room.
   Next: Issues for World (floor styles wood/tiles/carpet, mood lighting, ghost preview from build:placing).
+- 2026-11-30 · world · Keyboard room changes (asked by Building, Andrea): walking with WASD / arrows into the side wall next to a doorway now takes you through it (before, the avatar slid along the wall past the door; the door check also needed the exact cell, now ±1 cell). New shortcuts [ / ] walk to the previous / next room of the house (through doorways and stairs).
+  Next (World): same for the balcony door when the camera is turned; maybe PageUp/PageDown for floors.
 
 - 2026-11-30 · activities · Movie links (▶ Netflix, 🔎 Where is it..., Find on YouTube) did nothing where new tabs are blocked (app built-in browsers, preview frames). New src/activities/links.js tries the new tab and, if blocked, shows the link with 📋 Copy link and Open here. Used by the movie picker and the watch party.

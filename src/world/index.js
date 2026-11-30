@@ -11,7 +11,7 @@
 //   tap furniture = walk up and use it    tap a seat = sit    tap a friend = go say hi (you wave)
 //   tap a doorway sign = go to that room    ▲ / ▼ buttons or the stairs = go up / down a floor
 //   tap the pet = pet it    pinch / mouse wheel = zoom (zoom out to see the whole building)
-//   keyboard: WASD / arrows walk (Shift runs, walk into a doorway to go through), Q / E turn the camera, 1-7 emotes
+//   keyboard: WASD / arrows walk (Shift runs, walk into a doorway to go through), [ / ] previous / next room, Q / E turn the camera, 1-7 emotes
 // Other files: building.js (layout, balconies, stairs), roomMesh.js (one room), daylight.js (time of day +
 // windows), pet.js, emotes.js, seats.js, walkGrid.js, avatar.js, wardrobe.js.
 
@@ -684,6 +684,13 @@ export function initWorld(ctx) {
     const k = e.key.toLowerCase();
     me.keys.add(k);
     if (!e.repeat && !ui.isPanelOpen() && (k === 'q' || k === 'e')) rotateCamera(k === 'e' ? 1 : -1);
+    // [ / ] walk to the previous / next room of the house (through doorways and stairs)
+    if (!e.repeat && !ui.isPanelOpen() && (k === '[' || k === ']') && layout && roomRef) {
+      const ids = (store.get().house?.rooms || []).map((r) => r.id).filter((id) => layout.rooms.has(id));
+      const i = ids.indexOf(roomRef.id);
+      const next = ids[i + (k === ']' ? 1 : -1)];
+      if (i >= 0 && next) goTo(next, null);
+    }
   });
   addEventListener('keyup', (e) => me.keys.delete(e.key.toLowerCase()));
   addEventListener('blur', () => me.keys.clear()); // don't keep walking if the window loses focus
@@ -924,7 +931,9 @@ export function initWorld(ctx) {
       const mineA = link.a === roomRef.id, mineB = link.b === roomRef.id;
       if (!mineA && !mineB) continue;
       const cell = mineA ? link.cellA : link.cellB;
-      if (cell.x !== c.x || cell.z !== c.z) continue;
+      // in the doorway's column, and on its cell or right next to it (hard to hit exactly with the keyboard);
+      // the transit then walks you through the exact doorway
+      if (cell.x !== c.x || Math.abs(cell.z - c.z) > 1) continue;
       // doorways go right from the left room (a); the balcony door always goes right (out to the balcony)
       const outX = link.type === 'stairs' ? 1 : mineA ? 1 : -1;
       if (dir.x * outX < 0.6) continue;
@@ -973,7 +982,11 @@ export function initWorld(ctx) {
       me.path = []; clearPlans(); standUp();
       me.run = k.has('shift');
       const sp = SPEED * (me.run ? 1.8 : 1);
-      if (stepTo(me.pos.x + kv.x * sp * dt, me.pos.z + kv.z * sp * dt)) moving = true;
+      const nx = me.pos.x + kv.x * sp * dt;
+      // pushing against the left/right wall: try the doorway first (otherwise you slide along the wall past it)
+      const atSideWall = Math.abs(nx) > bounds.w / 2 - 0.3 - 0.01 && Math.sign(nx) === Math.sign(kv.x);
+      if (atSideWall && keyThroughDoor(kv)) moving = true;
+      else if (stepTo(nx, me.pos.z + kv.z * sp * dt)) moving = true;
       else keyThroughDoor(kv);
       turnToward(me.holder, Math.atan2(kv.x, kv.z), dt);
     } else {
