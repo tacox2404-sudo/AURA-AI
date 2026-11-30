@@ -11,7 +11,7 @@
 //   tap furniture = walk up and use it    tap a seat = sit    tap a friend = go say hi (you wave)
 //   tap a doorway sign = go to that room    ▲ / ▼ buttons or the stairs = go up / down a floor
 //   tap the pet = pet it    pinch / mouse wheel = zoom (zoom out to see the whole building)
-//   keyboard: WASD / arrows walk (Shift runs, walk into a doorway to go through), [ / ] previous / next room, Q / E turn the camera, 1-7 emotes
+//   keyboard: WASD / arrows walk (Shift runs, walk into a doorway to go through), [ ] or - + or PageUp/PageDown previous / next room, Q / E turn the camera, 1-7 emotes
 // Other files: building.js (layout, balconies, stairs), roomMesh.js (one room), daylight.js (time of day +
 // windows), pet.js, emotes.js, seats.js, walkGrid.js, avatar.js, wardrobe.js.
 
@@ -684,11 +684,14 @@ export function initWorld(ctx) {
     const k = e.key.toLowerCase();
     me.keys.add(k);
     if (!e.repeat && !ui.isPanelOpen() && (k === 'q' || k === 'e')) rotateCamera(k === 'e' ? 1 : -1);
-    // [ / ] walk to the previous / next room of the house (through doorways and stairs)
-    if (!e.repeat && !ui.isPanelOpen() && (k === '[' || k === ']') && layout && roomRef) {
+    // [ / ] (or - / +, or PageUp / PageDown: easier on Italian keyboards) walk to the previous / next room
+    // of the house (through doorways and stairs)
+    const NEXT = [']', '+', 'pagedown'], PREV = ['[', '-', 'pageup'];
+    if (!e.repeat && !ui.isPanelOpen() && (NEXT.includes(k) || PREV.includes(k)) && layout && roomRef) {
+      e.preventDefault();
       const ids = (store.get().house?.rooms || []).map((r) => r.id).filter((id) => layout.rooms.has(id));
       const i = ids.indexOf(roomRef.id);
-      const next = ids[i + (k === ']' ? 1 : -1)];
+      const next = ids[i + (NEXT.includes(k) ? 1 : -1)];
       if (i >= 0 && next) goTo(next, null);
     }
   });
