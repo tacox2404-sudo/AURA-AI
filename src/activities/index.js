@@ -42,10 +42,20 @@ export function initActivities(ctx) {
   const liveHandlers = new Map(); // type -> Set
   for (const t of ['draw', 'watch']) bus.on(`live:${t}`, (e) => { for (const fn of liveHandlers.get(t) || []) fn(e); });
 
+  // Catch-up: when a phone wakes up, the Wi-Fi comes back, or every 20 seconds, the open activity
+  // re-reads its saved state, in case it missed a live message while it was away.
+  const catchUps = new Set();
+  const catchUp = () => { if (!document.hidden && store.get().house) for (const fn of catchUps) fn(); };
+  document.addEventListener('visibilitychange', catchUp);
+  addEventListener('online', catchUp);
+  setInterval(catchUp, 20000);
+
   /** The API every activity receives. Keep it stable: it's the activities' contract. */
   function makeApi({ id, item, room, key }) {
     const s = store.get();
     const cleanups = [];
+    const seen = new Map(); // key -> the last value this panel knows (as JSON), so catch-up only acts on real changes
+    const remember = (k, v) => seen.set(k, JSON.stringify(v ?? null));
     const api = {
       h: ui.h,
       ctx,
@@ -58,15 +68,34 @@ export function initActivities(ctx) {
       canEdit: s.role === 'owner' || s.role === 'housemate',
       toast: ui.toast,
       /** Read this activity's saved state (shared by the whole house). */
-      load: (k = key) => backend.getState(s.house.id, k),
+      load: (k = key) => backend.getState(s.house.id, k).then((v) => { remember(k, v); return v; }),
       /** Save + tell everyone online. */
       async save(value, k = key) {
+        remember(k, value);
         await backend.setState(s.house.id, k, value);
         ctx.use('live.send')({ type: 'state', key: k, value });
         return value;
       },
-      /** Called when someone else saves this activity's state. */
-      onRemote(fn, k = key) { const h = (e) => { if (e.key === k) fn(e.value); }; remoteHandlers.add(h); cleanups.push(() => remoteHandlers.delete(h)); },
+      /** Change the saved state safely: reads the NEWEST saved value first, so two people changing
+       *  it at the same time don't erase each other. fn(latest) returns the new value (undefined = no change). */
+      async update(fn, k = key) {
+        const latest = await backend.getState(s.house.id, k);
+        const next = fn(latest);
+        if (next === undefined) return latest;
+        return api.save(next, k);
+      },
+      /** Called when someone else saves this activity's state: fn(value, { fromLoad }).
+       *  fromLoad = true when we noticed the change by re-reading (catch-up), not from a live message. */
+      onRemote(fn, k = key) {
+        const h = (e) => { if (e.key === k) { remember(k, e.value); fn(e.value, { fromLoad: false }); } };
+        remoteHandlers.add(h); cleanups.push(() => remoteHandlers.delete(h));
+        const c = async () => {
+          let v; try { v = await backend.getState(s.house.id, k); } catch { return; }
+          if (!seen.has(k) || seen.get(k) === JSON.stringify(v ?? null)) return remember(k, v);
+          remember(k, v); fn(v, { fromLoad: true });
+        };
+        catchUps.add(c); cleanups.push(() => catchUps.delete(c));
+      },
       /** Fast live messages that are not saved (e.g. drawing strokes). */
       send(type, payload) { ctx.use('live.send')({ type, key, ...payload }); },
       onLive(type, fn) {
@@ -96,6 +125,21 @@ export function initActivities(ctx) {
     ui.panel({ title: `${act.icon} ${item?.data?.label || act.title}`, body, wide: act.wide, onClose: () => { api._cleanup(); music.activity(null); } });
     music.activity(id); // the background music follows what you're doing
   }
+
+  // Late arrivals: when I come into the house, tell me about a watch party or a video call that is on.
+  bus.on('house:entered', ({ house }) => setTimeout(async () => {
+    const me = store.get().me?.id;
+    if (!me || store.get().house?.id !== house.id) return;
+    const nameOf = (uid) => store.get().house?.members?.[uid]?.name || 'Someone';
+    try {
+      const p = await backend.getState(house.id, PARTY_KEY);
+      if (p?.on && p.hold?.missing?.includes(me)) ui.toast(`⏸ The watch party "${p.title}" is paused, waiting for you! Tap ⋯ More → 🎬 Watch → Join`, 8000);
+      else if (p?.on) ui.toast(`🎉 A watch party is on: "${p.title}". Tap ⋯ More → 🎬 Watch → Join`, 6000);
+      const c = await backend.getState(house.id, CALL_KEY);
+      const m = c?.meet;
+      if (m && m.by !== me && Date.now() - m.at < 3 * 60 * 60 * 1000) setTimeout(() => ui.toast(`📞 ${nameOf(m.by)} shared a video call. Tap ⋯ More → 📞 Call to join`, 6000), 3000);
+    } catch { /* nothing to tell */ }
+  }, 2500));
 
   bus.on('item:activate', ({ item, room }) => {
     const def = ctx.use('build.itemDef')(item.kind);

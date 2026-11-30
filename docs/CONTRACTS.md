@@ -68,8 +68,8 @@ World also keeps `yard:best` = `{ football: { score, name }, golf: { strokes, na
 
 Activities keeps `house:music` = `{ now: songId | null, songs: [{ id, by, service: 'spotify' | 'apple' | 'youtube', url, embed, title, at }], people: { [userId]: service } }`
 (the Music room: the song on for the whole house, the house playlist, which music app each person uses). It reads World's `party:<roomId>` to play disco music during a party.
-Activities also keeps `house:watch-party` = `{ on, id, title, kind: 'stream' | 'youtube' | 'file' | 'link', service?, videoId?, url?, fileName?, by, playing, pos, at, sentAt, act, actBy }`
-(the watch party: everyone watches the same movie at the same time; "the movie was at `pos` seconds at time `at`"), and sends the live event
+Activities also keeps `house:watch-party` = `{ on, id, title, kind: 'stream' | 'youtube' | 'file' | 'link', service?, videoId?, url?, fileName?, by, playing, pos, at, sentAt, act, actBy, hold? }`
+(the watch party: everyone watches the same movie at the same time; "the movie was at `pos` seconds at time `at`"; `hold` = `{ missing: [userIds], votes: [userIds], why: 'lost' | 'left' }` while it is paused because someone dropped out: it resumes when they are back or when everyone still watching voted to go on), and sends the live event
 `watch` (`{ key, act: 'react', emoji }` floating emoji, `{ act: 'hello' | 'here' | 'bye' }` who has the party open).
 
 ## Services (`ctx.use(name)(...)`)
