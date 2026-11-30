@@ -4,3 +4,30 @@
 .watch .watch-top { border: 2px solid var(--accent-2, #7c5cff); }
 .watch .trip-idea .row-btns { margin-top: 6px; }
 .watch .btn.small, .watch button.small { font-size: .8rem; padding: .35em .7em; }
+
+/* 🎉 Watch party (party.js): the shared screen, movie clock, controls and floating reactions */
+.watch .party-btn { width: 100%; margin-top: 6px; }
+.watch .party-banner { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 2px solid var(--accent-2, #7c5cff); }
+.party .party-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.party .party-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #111; border-radius: 12px; overflow: hidden; }
+.party .party-screen, .party .party-screen > * { width: 100%; height: 100%; }
+.party .party-screen video, .party .party-screen iframe { display: block; border: 0; background: #000; }
+.party.stream .party-stage { aspect-ratio: auto; min-height: 140px; display: flex; }
+.party .party-screen { display: flex; align-items: center; justify-content: center; }
+.party .party-clock { font-size: 1.4rem; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; padding: 6px 0; }
+.party.stream .party-clock { color: #fff; font-size: 2.6rem; }
+.party .party-clock.go { color: #ffcc33; }
+.party .party-pick { margin: auto; max-width: 85%; height: auto !important; text-align: center; white-space: normal; }
+.party .party-msg { color: #fff; padding: 16px; text-align: center; margin: auto; height: auto !important; }
+.party .party-big-row { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.party .party-big-row .party-play { flex: 1 1 100%; font-size: 1.05rem; padding: .7em; }
+.party .party-big-row button:not(.party-play) { flex: 1; }
+.party .party-reacts { display: flex; justify-content: space-between; gap: 4px; margin: 8px 0; }
+.party .party-reacts button { font-size: 1.4rem; flex: 1; }
+.party .party-note p { margin: 4px 0; }
+.party .hidden-input { display: none; }
+.party input:not(.hidden-input) { width: 100%; box-sizing: border-box; }
+.party .party-floaters { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.party .party-float { position: absolute; bottom: 8px; font-size: 2rem; animation: party-up 2.6s ease-out forwards; }
+@keyframes party-up { from { transform: translateY(0) scale(.8); opacity: 1; } to { transform: translateY(-160px) scale(1.3); opacity: 0; } }
+.party.stream .party-clock { display: flex; align-items: center; justify-content: center; }
