@@ -11,6 +11,13 @@
 // Anyone can press play, pause or jump: it changes it for the whole house. 🔄 Sync me catches up.
 // Emoji reactions (❤️ 😂 ...) float over the screen on everyone's device.
 //
+// When someone drops out (their phone loses connection, or they close the party while a video
+// plays here), the movie PAUSES for everyone and the party "holds" for them:
+//  - when they come back and open the party again, it starts again by itself after 3, 2, 1;
+//  - or everyone still watching taps "Continue without them" (ALL of them must agree).
+// One device (the "helper": the watcher with the smallest user id) saves the pause, so it
+// happens once. The person who comes back clears the hold from their own device.
+//
 // How the sync works (the "timeline"): we save ONE small thing for the house:
 //   { playing, pos (seconds), at (when, in ms) }  -> "the movie was at pos seconds at time at".
 // Every device works out where the movie should be NOW (pos + time passed if playing) and every
@@ -21,15 +28,18 @@
 // Live (not saved): live event 'watch' = { key, act: 'react', emoji } | { act: 'hello' | 'here' | 'bye', name }.
 
 import { outLinks } from './links.js';
+import { onPeopleChange, isOnline, names } from './together.js';
 
 export const PARTY_KEY = 'house:watch-party';
 // Party = { on, id, title, kind: 'stream' | 'youtube' | 'file' | 'link', service?, videoId?, url?, fileName?,
-//           by, playing, pos, at, sentAt, act, actBy }
+//           by, playing, pos, at, sentAt, act, actBy,
+//           hold?: { missing: [userIds], votes: [userIds], why: 'lost' | 'left' } }  (paused, waiting for people)
 
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
 const enc = encodeURIComponent;
 const REACTIONS = ['❤️', '😂', '😮', '😢', '🍿', '👏'];
-const COUNTDOWN = 3000; // ms of "3, 2, 1" before a movie on Netflix & co starts
+const COUNTDOWN = 3000; // ms of "3, 2, 1" before a movie on Netflix & co starts (and after a pause for someone)
+const GRACE = 4000;     // a lost connection must last this long before we pause (Wi-Fi hiccups don't count)
 
 // The movie picker tells us which movie was tapped before opening this panel.
 let pending = null;
@@ -171,7 +181,7 @@ export const PARTY = {
         api.save(shared, PARTY_KEY);
         drawControls();
       }
-      const playAll = (fromPos) => saveTimeline({ playing: true, pos: fromPos, at: Date.now() + (party.kind === 'stream' ? COUNTDOWN : 0) }, 'play');
+      const playAll = (fromPos) => saveTimeline({ playing: true, pos: fromPos, at: Date.now() + (party.kind === 'stream' ? COUNTDOWN : 0), hold: null }, 'play');
       const pauseAll = () => saveTimeline({ playing: false, pos: nowPos(party) }, 'pause');
       const jumpAll = (pos) => saveTimeline({ playing: party.playing, pos: Math.max(0, pos) }, 'jump');
 
@@ -180,6 +190,7 @@ export const PARTY = {
         if (!player || !party?.on) return;
         const paused = player.paused(), t = player.time(), want = nowPos(party);
         const justMoved = Date.now() < applyingUntil; // we moved the player ourselves a moment ago
+        if (party.hold && !paused && !justMoved) { applyingUntil = Date.now() + 800; player.pause(); return api.toast('⏸ Paused for someone who left. Tap "Continue without them" below, or wait for them.'); }
         // we never pause the player while the party is playing, so a pause now = the person paused
         if (paused && party.playing && !justMoved && !player.ended?.()) return pauseAll();
         if (!paused && !party.playing) return playAll(t);
@@ -233,10 +244,12 @@ export const PARTY = {
         if (!party?.on) return;
         const stream = party.kind === 'stream';
         const pos = nowPos(party);
-        const names = [...viewers.values()];
+        const here = [...viewers.values()];
+        const hold = party.hold;
         fill(controls,
+          hold ? holdCard(hold) : null,
           h('div', { class: 'party-big-row' },
-            h('button', { class: 'primary party-play', onclick: () => (party.playing ? pauseAll() : playAll(pos)) },
+            hold ? null : h('button', { class: 'primary party-play', onclick: () => (party.playing ? pauseAll() : playAll(pos)) },
               party.playing ? '⏸ Pause for everyone' : (stream ? '▶ Start together (3, 2, 1)' : '▶ Play for everyone')),
             h('button', { onclick: () => jumpAll(nowPos(party) - 10) }, '⏪ 10s'),
             h('button', { onclick: () => jumpAll(nowPos(party) + 10) }, '10s ⏩')),
@@ -248,7 +261,78 @@ export const PARTY = {
               if (s != null) jumpAll(s); else if (got) api.toast('Use minutes:seconds, like 42:10');
             } }, '🕒 Set the time')),
           h('div', { class: 'party-reacts' }, ...REACTIONS.map((e) => h('button', { class: 'icon-btn', onclick: () => react(e, true) }, e))),
-          h('p', { class: 'small muted' }, `👀 Here now: ${['You', ...names].join(', ')}`));
+          h('p', { class: 'small muted' }, `👀 Here now: ${['You', ...here].join(', ')}`),
+          !stream && here.length ? h('p', { class: 'small muted' }, 'If you close this window, the movie pauses for the others until you come back (or they go on without you).') : null);
+      }
+
+      // ---- someone dropped out: the "hold" ----
+      // Who must agree to go on: everyone watching now (me too), except the missing people.
+      const needed = (hold) => [meId, ...viewers.keys()].filter((u) => !hold.missing.includes(u));
+      const amHelper = () => [meId, ...viewers.keys()].sort()[0] === meId;
+
+      function holdCard(hold) {
+        const missing = names(api, hold.missing);
+        const need = needed(hold);
+        const yes = need.filter((u) => hold.votes.includes(u));
+        const waitingFor = need.filter((u) => !hold.votes.includes(u));
+        const iSaid = hold.votes.includes(meId);
+        return h('div', { class: 'card party-hold' },
+          h('b', {}, `⏸ Paused for everyone: ${missing} ${hold.why === 'lost' ? 'lost the connection' : 'left the party'}.`),
+          h('p', { class: 'small' }, 'It starts again by itself (after 3, 2, 1) when they come back and open the party. Or go on without them, if everyone here agrees.'),
+          iSaid
+            ? h('p', { class: 'small' }, `✅ You said yes. ${waitingFor.length ? `Waiting for ${names(api, waitingFor)} to agree.` : ''}`)
+            : h('button', { class: 'primary party-play', onclick: continueWithout }, `▶ Continue without ${missing}`),
+          yes.length ? h('p', { class: 'small muted' }, `Said yes: ${names(api, yes)} (${yes.length} of ${need.length})`) : null);
+      }
+
+      /** I vote to go on without the missing people. The last "yes" starts the movie again. */
+      async function continueWithout() {
+        const latest = await api.load(PARTY_KEY); // read the newest votes first, so two votes at once both count
+        if (!alive || !latest?.on || !latest.hold) return;
+        party = { ...latest, localAt: latest.at };
+        const hold = { ...latest.hold, votes: [...new Set([...latest.hold.votes, meId])] };
+        if (needed(hold).every((u) => hold.votes.includes(u))) return resume('resume');
+        saveTimeline({ hold }, 'vote');
+      }
+
+      /** Start again for everyone after 3, 2, 1, from where we paused. */
+      function resume(act) {
+        saveTimeline({ playing: true, pos: party.pos, at: Date.now() + COUNTDOWN, hold: null }, act);
+        draw(); follow();
+      }
+
+      /** A watcher is gone (why = 'lost': no connection, 'left': closed the party). */
+      function gone(uid, why) {
+        if (!viewers.has(uid)) return;
+        viewers.delete(uid);
+        drawControls();
+        if (!party?.on) return;
+        const name = api.nameOf(uid);
+        // On Netflix & co, closing our window doesn't stop their movie: only a lost connection pauses
+        if (!party.playing && !party.hold || why === 'left' && party.kind === 'stream') return api.toast(`👋 ${name} left the watch party`);
+        if (party.hold?.missing.includes(uid)) return;
+        api.toast(`⏸ ${name} ${why === 'lost' ? 'lost the connection' : 'left'}: the movie pauses for everyone`, 5000);
+        if (!amHelper()) { checkHold(); return; } // the helper's device saves the pause
+        const old = party.hold;
+        const hold = { missing: [...(old?.missing || []), uid], votes: [], why };
+        saveTimeline(party.playing ? { playing: false, pos: Math.max(0, nowPos(party)), hold } : { hold }, 'hold');
+        draw(); follow();
+      }
+
+      /** Everyone still here already said yes (e.g. the last one who hadn't voted left)? Go on. */
+      function checkHold() {
+        const hold = party?.on && party.hold;
+        if (!hold || !hold.votes.length || !amHelper()) return;
+        if (needed(hold).every((u) => hold.votes.includes(u))) resume('resume');
+      }
+
+      /** I'm back in a party that was waiting for me: take me off the list (and start if nobody else is missing). */
+      function imBack() {
+        const hold = party?.on && party.hold;
+        if (!hold || !hold.missing.includes(meId)) return;
+        const missing = hold.missing.filter((u) => u !== meId);
+        if (!missing.length) return resume('back');
+        saveTimeline({ hold: { ...hold, missing } }, 'back');
       }
 
       function drawNote() {
@@ -354,21 +438,27 @@ export const PARTY = {
       }
 
       // ---- someone else changed the party ----
-      function remote(v) {
-        if (!alive) return;
+      function remote(v, { fromLoad } = {}) {
+        if (!alive || !v) return;
         const was = party;
-        // count from when the message arrived on THIS device (phones' clocks may differ a little)
-        party = { ...v, localAt: Date.now() + ((v.at || 0) - (v.sentAt || v.at || 0)) };
+        // count from when the message arrived on THIS device (phones' clocks may differ a little);
+        // a change we only noticed later (catch-up after the phone slept) has to trust the clocks
+        party = { ...v, localAt: fromLoad ? v.at : Date.now() + ((v.at || 0) - (v.sentAt || v.at || 0)) };
         if (was?.id !== v.id) dropPlayer(); // a different party: its own video
         if (!v.on) { if (was?.on) api.toast(`🎬 ${who(v.endedBy)} ended the watch party`); draw(); return; }
         if (v.actBy !== meId) {
           const t = clock(v.pos);
           const say = { play: v.kind === 'stream' ? `▶ ${who(v.actBy)} pressed play: get ready to press play at ${t}!` : `▶ ${who(v.actBy)} pressed play`,
             pause: `⏸ ${who(v.actBy)} paused at ${t}${v.kind === 'stream' ? ': pause yours too' : ''}`,
-            jump: `⏩ ${who(v.actBy)} jumped to ${t}` }[v.act];
+            jump: `⏩ ${who(v.actBy)} jumped to ${t}`,
+            hold: v.hold ? `⏸ Paused: waiting for ${names(api, v.hold.missing)}` : null,
+            vote: `🙋 ${who(v.actBy)} wants to go on without ${v.hold ? names(api, v.hold.missing) : 'them'}`,
+            resume: `▶ Everyone agreed: starting again in 3, 2, 1...`,
+            back: v.hold ? `🎉 ${who(v.actBy)} is back! Still waiting for ${names(api, v.hold.missing)}` : `🎉 ${who(v.actBy)} is back! Starting again in 3, 2, 1...` }[v.act];
           if (say) api.toast(say, 4000);
         }
         draw(); follow();
+        imBack(); checkHold();
       }
 
       api.onRemote(remote, PARTY_KEY);
@@ -376,7 +466,11 @@ export const PARTY = {
         if (e.act === 'react') react(e.emoji, false);
         if (e.act === 'hello' || e.act === 'here') { viewers.set(e.from, api.nameOf(e.from)); drawControls(); }
         if (e.act === 'hello') api.send('watch', { act: 'here' });
-        if (e.act === 'bye') { viewers.delete(e.from); drawControls(); }
+        if (e.act === 'bye') gone(e.from, 'left');
+      });
+      // a watcher disappeared from the house (lost connection): wait a few seconds, then pause
+      onPeopleChange(api, ({ left }) => {
+        for (const uid of left) if (viewers.has(uid)) setTimeout(() => { if (alive && !isOnline(api, uid) && navigator.onLine !== false) gone(uid, 'lost'); }, GRACE);
       });
       api.send('watch', { act: 'hello' });
       api.onClose(() => { alive = false; clearInterval(timer); api.send('watch', { act: 'bye' }); player?.destroy(); });
@@ -386,6 +480,7 @@ export const PARTY = {
         if (v?.on) party = { ...v, localAt: v.at };
         else party = { on: false };
         draw();
+        if (party.hold?.missing.includes(meId)) { api.toast('🎉 Welcome back! The party waited for you.'); setTimeout(() => { if (alive) imBack(); }, 1500); }
       });
       fill(root, h('p', { class: 'muted' }, 'Loading the watch party...'));
       return root;
