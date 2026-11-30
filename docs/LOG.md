@@ -89,3 +89,4 @@ Newest at the bottom. 2-4 lines per session: date, area, what changed, what's ne
   Next (World): same for the balcony door when the camera is turned; maybe PageUp/PageDown for floors.
 
 - 2026-11-30 · activities · Movie links (▶ Netflix, 🔎 Where is it..., Find on YouTube) did nothing where new tabs are blocked (app built-in browsers, preview frames). New src/activities/links.js tries the new tab and, if blocked, shows the link with 📋 Copy link and Open here. Used by the movie picker and the watch party.
+- 2026-11-30 · world · Keyboard outside too (asked by Andrea): walking with WASD / arrows into the front door takes you outside, and walking back at the house door takes you in (one cell of slack outside). The door check now runs before sliding along walls, for every door. The + / - (and [ ], PageUp/PageDown) room order starts with Outside, so - from the Entrance goes out and + from outside comes back in; from the roof or the Game Den they take you to the Entrance.
