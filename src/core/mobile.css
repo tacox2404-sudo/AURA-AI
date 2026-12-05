@@ -1,0 +1,40 @@
+/* Phone controls (owned by the lead): joystick, tidy screen, landscape layout. */
+.joy, .extras-btn { display: none; }
+.playing .extras-btn { display: flex; align-items: center; justify-content: center; position: absolute; left: 10px;
+  top: calc(env(safe-area-inset-top) + 62px); width: 44px; height: 44px; padding: 0; border-radius: 50%; font-size: 20px;
+  background: rgba(255,250,243,.95); box-shadow: var(--shadow); touch-action: manipulation; }
+.playing .joy { display: flex; align-items: center; justify-content: center; position: absolute;
+  left: calc(env(safe-area-inset-left) + 14px); bottom: calc(env(safe-area-inset-bottom) + 100px); width: 112px; height: 112px;
+  border-radius: 50%; background: rgba(255,250,243,.35); border: 2px solid rgba(255,250,243,.8); touch-action: none; user-select: none; -webkit-user-select: none; }
+.joy-knob { width: 52px; height: 52px; border-radius: 50%; background: rgba(255,250,243,.95); box-shadow: var(--shadow); pointer-events: none; }
+/* games and build mode hide the dock: hide these with it */
+.dock.hidden ~ .joy, .dock.hidden ~ .extras-btn { display: none !important; }
+
+/* Tidy screen (small screens): extras stay out of the way until you tap 🎛️.
+   "visibility" (not "display") so a song keeps playing while the player is hidden. */
+@media (max-width: 760px), (max-height: 520px) {
+  html.playing:not(.extras) .music-mini,
+  html.playing:not(.extras) .music-mini *,
+  html.playing:not(.extras) button[aria-label="Rotate camera"],
+  html.playing:not(.extras) button[aria-label="First person view"],
+  html.playing:not(.extras) div:has(> button[data-floor]) { visibility: hidden !important; pointer-events: none !important; }
+  /* with the extras open, the joystick steps to the right of the floor buttons */
+  html.playing.extras .joy { left: calc(env(safe-area-inset-left) + 86px); }
+  html.playing .music-mini { bottom: auto; top: calc(env(safe-area-inset-top) + 114px); }
+}
+/* leaving first person must stay possible */
+html.playing:not(.extras) button[aria-label="First person view"][title="Back to the house view"] { visibility: visible !important; pointer-events: auto !important; }
+
+/* Phone held sideways: slimmer bars, joystick in the corner, ribbon in two columns. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .dock { bottom: calc(env(safe-area-inset-bottom) + 6px); padding: 4px; }
+  .dock-btn { padding: 3px 9px; min-width: 50px; }
+  .dock-icon { font-size: 1.15rem; }
+  .playing .joy { bottom: calc(env(safe-area-inset-bottom) + 18px); }
+  html.playing .music-mini { top: calc(env(safe-area-inset-top) + 62px); left: calc(env(safe-area-inset-left) + 62px); }
+  /* the camera eye sits beside the floor buttons, clear of the 🎛️ button */
+  html.playing button[aria-label="First person view"], html.playing button[aria-label="Back to the house view"] { left: calc(env(safe-area-inset-left) + 84px) !important; bottom: calc(env(safe-area-inset-bottom) + 136px) !important; }
+  .ribbon { bottom: auto; top: calc(env(safe-area-inset-top) + 60px); flex-direction: row-reverse; align-items: flex-start; }
+  .ribbon.open .ribbon-list { display: grid; grid-template-columns: auto auto; max-height: calc(100vh - 130px); overflow-y: auto; }
+  .ribbon-btn { min-width: 130px; }
+}
