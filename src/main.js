@@ -7,6 +7,7 @@ import { pickBackend } from './core/backend/index.js';
 import { createContext } from './core/context.js';
 import { createUI } from './core/ui.js';
 import { initHud } from './core/hud.js';
+import { initMobile } from './core/mobile.js';
 import { initWorld } from './world/index.js';
 import { initBuild } from './build/index.js';
 import { initActivities } from './activities/index.js';
@@ -21,6 +22,7 @@ initBuild(ctx);
 initWorld(ctx);
 initActivities(ctx);
 initSocial(ctx);
+initMobile(ctx);
 
 // Ask the browser to keep our saved data (including the login) and not clear it when space is low
 // or after a few days away. Harmless if the browser says no.
