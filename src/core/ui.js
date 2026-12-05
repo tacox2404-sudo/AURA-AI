@@ -3,7 +3,8 @@
 //
 // ui.h('div', { class: 'x', onclick }, ...children)  -> create elements
 // ui.screen(el) / ui.closeScreen()                   -> full-screen pages (login, onboarding)
-// ui.panel({ title, body, wide })                    -> bottom sheet on phones, side card on desktop
+// ui.panel({ title, body, wide })                    -> full screen, content centred (immersive)
+// ui.panel({ ..., side: true })                       -> bottom sheet / side card, when the house must stay visible
 // ui.toast('text')                                   -> small message
 // ui.addDockButton({ id, icon, label, onClick, visible, group })  -> buttons in the bottom dock.
 //    group 'main' (default) = the bottom bar (keep it to the few things people do all the time).
@@ -57,10 +58,10 @@ export function createUI(root) {
     },
     closeScreen() { screenLayer.classList.add('hidden'); screenLayer.replaceChildren(); },
 
-    panel({ title, body, wide = false, onClose }) {
+    panel({ title, body, wide = false, side = false, onClose }) {
       ui.closePanel();
       const close = () => ui.closePanel();
-      const card = h('div', { class: 'sheet' + (wide ? ' wide' : '') },
+      const card = h('div', { class: 'sheet ' + (side ? 'side' : 'full') + (wide ? ' wide' : '') },
         h('div', { class: 'sheet-head' }, h('h3', {}, title), h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: close }, '✕')),
         h('div', { class: 'sheet-body' }, body));
       const backdrop = h('div', { class: 'sheet-backdrop', onclick: close });

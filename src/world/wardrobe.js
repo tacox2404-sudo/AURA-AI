@@ -36,7 +36,7 @@ export function initWardrobe(ctx) {
       bus.emit('points:award', { amount: 2, reason: 'new outfit' });
     }
     render();
-    ui.panel({ title: '👕 Wardrobe', body, onClose: () => { if (!saved && original) store.set({ me: { ...store.get().me, avatar: original } }); } });
+    ui.panel({ title: '👕 Wardrobe', side: true, body, onClose: () => { if (!saved && original) store.set({ me: { ...store.get().me, avatar: original } }); } });
   }
 
   ctx.provide('world.openWardrobe', open);

@@ -88,5 +88,5 @@ export function openCatalogue(ctx, { theme, onPick, startKind = null, onClose })
     count.textContent = items.length ? `${items.length} item${items.length > 1 ? 's' : ''}` : 'Nothing matches. Try another word or style.';
   }
   draw();
-  ui.panel({ title: '🛍️ Catalogue', wide: true, onClose, body: h('div', { class: 'cat' }, search, tabs, styles, blurb, grid, count) });
+  ui.panel({ title: '🛍️ Catalogue', side: true, wide: true, onClose, body: h('div', { class: 'cat' }, search, tabs, styles, blurb, grid, count) });
 }
