@@ -273,6 +273,7 @@ export function initMusic(ctx, { momentOf }) {
     party();
     partyUntil = wasOn ? 0 : Date.now() + PARTY_LENGTH; // what World just did
     refresh();
+    if (!wasOn) ui.closePanel(); // the panel fills the screen: get it out of the way to see the dancing
   }
   const musicRoom = () => store.get().house?.rooms?.find((r) => /music|party|disco|dance|karaoke/i.test(r.name));
 
@@ -356,7 +357,7 @@ export function initMusic(ctx, { momentOf }) {
           h('p', { class: 'muted' }, 'Everyone in your room dances under a disco ball for a minute, with disco music.'),
           h('div', { class: 'row-btns' },
             h('button', { class: 'primary', onclick: () => { synth.unlock(); danceTogether(); } }, partyOn ? '⏹ Stop the party' : '🪩 Dance party'),
-            h('button', { onclick: () => ctx.use('world.emote')?.('dance') }, '💃 Just me'),
+            h('button', { onclick: () => { api.close(); ctx.use('world.emote')?.('dance'); } }, '💃 Just me'),
             room && room.id !== store.get().roomId ? h('button', { onclick: () => { api.close(); ctx.use('world.goToRoom')?.(room.id); } }, `🚶 Go to ${room.name}`) : null)),
 
         // connect + pick a song

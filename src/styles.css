@@ -109,6 +109,22 @@ h1, h2, h3, h4 { margin: .2em 0 .5em; }
   .sheet { left: auto; right: 16px; top: 76px; bottom: 96px; width: 420px; max-height: none; border-radius: 24px; }
   .sheet.wide { width: 620px; }
 }
+/* Full screen panels (the default): everything centred and bigger. "side" panels keep the house visible. */
+.sheet.full { inset: 0; width: auto; max-height: none; border-radius: 0; padding-top: env(safe-area-inset-top); }
+.sheet.full > .sheet-head, .sheet.full > .sheet-body { width: 100%; max-width: 680px; margin: 0 auto; }
+.sheet.full > .sheet-body { flex: 1; min-height: 0; padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.sheet.full.wide > .sheet-head, .sheet.full.wide > .sheet-body { max-width: 1040px; }
+.sheet.full > .sheet-head { padding-top: 14px; }
+.sheet.full > .sheet-head .icon-btn { width: 44px; height: 44px; background: #fff; border-radius: 50%; box-shadow: 0 4px 16px rgba(43,35,80,.12); }
+@media (min-width: 900px) and (min-height: 640px) { .sheet.full { font-size: 1.08rem; } }
+/* game boards grow with the screen, and still fit when the phone is sideways */
+.sheet.full :is(.ch-board, .ck-board, .db-board, .rv-board, .ttt) { width: min(100%, 560px, max(260px, calc(100vh - 220px))); max-width: 100%; margin-inline: auto; }
+.sheet.full .c4 { width: min(100%, 620px, max(300px, calc((100vh - 220px) * 1.16))); max-width: 100%; margin-inline: auto; }
+@media (orientation: landscape) and (max-height: 520px) { /* sideways: the whole board fits after a small swipe */
+  .sheet.full > .sheet-head { padding-top: 6px; }
+  .sheet.full :is(.ch-board, .ck-board, .db-board, .rv-board, .ttt) { width: min(100%, calc(100vh - 84px)); }
+  .sheet.full .c4 { width: min(100%, calc((100vh - 84px) * 1.16)); }
+}
 
 /* ---------- full screens ---------- */
 .screen-layer { position: absolute; inset: 0; overflow-y: auto; background: linear-gradient(160deg, #ffe1ea 0%, #e8e1ff 50%, #d7f0ff 100%); }

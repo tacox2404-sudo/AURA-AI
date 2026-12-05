@@ -97,3 +97,5 @@ Newest at the bottom. 2-4 lines per session: date, area, what changed, what's ne
   Shared lists save on top of the newest state (gallery, calendar, wish list, link board, travel checklist, trip and movie picks, music songs), so two people adding at once both count; a gift can't be claimed twice; changes from others wait while you type. 📞 Call shows who is in the house now. Music re-reads its state when the phone wakes up.
 
 - 2026-12-05 · core · Phone controls: thumb joystick (same as arrow keys on PC, push far to run), tidy screen on phones (music player, camera and floor buttons behind 🎛️), landscape layout and a "turn your phone sideways" tip. World team: if you rename the camera/floor/music elements, update src/core/mobile.css.
+
+- 2026-12-05 · core (+ small world/build/activities edits) · Panels now open full screen and centred, with bigger game boards. Build catalogue, rooms, room tools and wardrobe stay on the side (ui.panel side:true). Dance party closes the panel so you see it. Next: video call bubble (needs a decision).

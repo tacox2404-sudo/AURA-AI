@@ -64,7 +64,7 @@ export function openRoomTools(ctx, roomId, { onBack }) {
     const room = getRoom();
     if (!room) return ui.closePanel();
     const [w, d] = room.size;
-    ui.panel({ title: `🎨 ${room.name}`, body: h('div', { class: 'rt' },
+    ui.panel({ title: `🎨 ${room.name}`, side: true, body: h('div', { class: 'rt' },
       h('h4', {}, 'Vibe'),
       h('div', { class: 'chips rt-vibes' }, ...Object.entries(VIBES).map(([k, v]) => h('button', { class: 'chip' + (room.vibe === k ? ' active' : ''), onclick: () => setVibe(k) }, v.label))),
       h('h4', {}, 'Walls'), swatchRow('wall', WALLS, room.theme.wall),

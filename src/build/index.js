@@ -280,7 +280,7 @@ export function initBuild(ctx) {
     } }, '✨ Create room');
     const emptyBtn = h('button', { onclick: () => addRoom(makeRoom({ name: aiInput.value.trim() || 'New Room', vibe: vibeSel.value, kinds: ['rug', 'lamp'] })) }, 'Empty room');
 
-    ui.panel({ title: 'Rooms', body: h('div', {}, list,
+    ui.panel({ title: 'Rooms', side: true, body: h('div', {}, list,
       editor ? h('div', { class: 'card' }, h('h4', {}, 'Add a room'), h('p', { class: 'muted' }, 'Describe it and the AI builds it from the furniture catalog.'), aiInput, h('label', {}, 'Vibe ', vibeSel), h('div', { class: 'row-btns' }, createBtn, emptyBtn))
         : h('p', { class: 'muted' }, 'Guests can visit and play. Ask a housemate to add rooms.')) });
   }
